@@ -1,6 +1,6 @@
 # Profile metadata for the omp-profile installer.
 name: bmad
-version: 0.3.0
+version: 1.0.0
 description: >-
   Pinned BMAD Method v7 skills installed explicitly in the active OMP profile,
   with a profile-scoped OMP RPC integration for the optional bmad-ui project UI.

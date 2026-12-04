@@ -379,19 +379,19 @@ export function registerBmadProfileCommands(
     }
   }
 
-  pi.registerCommand("bmad-init", {
+  pi.registerCommand("omp:bmad-init", {
     description: "Download and initialize BMAD v7.1.0 skills in the active OMP profile",
-    handler: (_args, context) => runInstall(context, "bmad-init"),
+    handler: (_args, context) => runInstall(context, "omp:bmad-init"),
   })
-  pi.registerCommand("bmad-update", {
+  pi.registerCommand("omp:bmad-update", {
     description: "Refresh the managed BMAD v7.1.0 skills in the active OMP profile",
-    handler: (_args, context) => runInstall(context, "bmad-update"),
+    handler: (_args, context) => runInstall(context, "omp:bmad-update"),
   })
-  pi.registerCommand("bmad-remove", {
+  pi.registerCommand("omp:bmad-remove", {
     description: "Remove unmodified BMAD skills managed by this profile",
     handler: async (_args, context) => {
       if (context.agent.kind !== "main") {
-        context.ui.notify("Run /bmad-remove from the main session.", "warning")
+        context.ui.notify("Run /omp:bmad-remove from the main session.", "warning")
         return
       }
       try {

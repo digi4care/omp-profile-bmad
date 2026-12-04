@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0] - 2026-12-04
+
+### Changed
+
+- Rename profile-owned slash commands under `/omp:`; the previous unprefixed
+  names are no longer registered.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

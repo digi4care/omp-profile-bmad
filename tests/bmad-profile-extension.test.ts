@@ -1,5 +1,31 @@
-import { expect, test } from "bun:test"
+import { expect, mock, test } from "bun:test"
 import { registerBmadProfileCommands } from "../agent/bmad-skills.ts"
+
+mock.module("@oh-my-pi/pi-utils/dirs", () => ({
+  getAgentDir: async () => "/tmp/unused-agent-dir",
+}))
+
+const { default: bmadUiExtension } = await import("../agent/extensions/bmad-ui.ts")
+
+test("registers all BMAD profile commands under the OMP namespace", () => {
+  const commands = new Map<string, unknown>()
+  const pi = {
+    registerCommand(name: string, command: unknown) {
+      commands.set(name, command)
+    },
+    on() {},
+  }
+
+  bmadUiExtension(pi as never)
+
+  expect([...commands.keys()]).toEqual([
+    "omp:bmad-ui",
+    "omp:bmad-ui-stop",
+    "omp:bmad-init",
+    "omp:bmad-update",
+    "omp:bmad-remove",
+  ])
+})
 
 test("registers lifecycle commands without downloading skills on profile activation", () => {
   const commands = new Map<string, unknown>()
@@ -19,6 +45,6 @@ test("registers lifecycle commands without downloading skills on profile activat
     },
   )
 
-  expect([...commands.keys()]).toEqual(["bmad-init", "bmad-update", "bmad-remove"])
+  expect([...commands.keys()]).toEqual(["omp:bmad-init", "omp:bmad-update", "omp:bmad-remove"])
   expect(downloadCalls).toBe(0)
 })

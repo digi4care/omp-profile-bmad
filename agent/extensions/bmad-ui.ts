@@ -196,7 +196,7 @@ function startUi(cwd: string): Promise<string> {
 }
 
 export default function bmadUiExtension(pi: ExtensionAPI): void {
-  pi.registerCommand("bmad-ui", {
+  pi.registerCommand("omp:bmad-ui", {
     description: "Start the project-local BMAD UI (available only in this profile)",
     handler: async (_args, ctx) => {
       if (ctx.agent.kind !== "main") {
@@ -213,7 +213,7 @@ export default function bmadUiExtension(pi: ExtensionAPI): void {
     },
   });
 
-  pi.registerCommand("bmad-ui-stop", {
+  pi.registerCommand("omp:bmad-ui-stop", {
     description: "Stop the BMAD UI started by this session",
     handler: async (_args, ctx) => {
       if (ctx.agent.kind !== "main") return;

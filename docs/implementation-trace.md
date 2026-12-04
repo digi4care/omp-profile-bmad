@@ -27,7 +27,7 @@ sequenceDiagram
     participant Loader as agent/bmad-skills.ts
     participant Upstream as Pinned BMAD-METHOD commit
     participant Profile as Active profile skills/
-    User->>OMP: invoke /bmad-init
+    User->>OMP: invoke /omp:bmad-init
     OMP->>Extension: registered profile command
     Extension->>Loader: resolve getAgentDir() and install
     Loader->>Upstream: verify tag and fetch allowlisted paths
@@ -35,7 +35,7 @@ sequenceDiagram
     Note over OMP,Profile: Restart OMP to load the new skills
 ```
 
-`agent/bmad-skills.ts` pins commit `d3861524fe06d70d3acfe28e993b6671f50ee022`, verifies the upstream tag, and copies only allowlisted skills and the upstream license. `/bmad-update` uses the same pinned source; `/bmad-remove` deletes only unmodified files recorded as owned. The manifest is `.bmad-skills-manifest.json` under the active profile agent directory. Collision and modified-file behavior is covered by `tests/bmad-skill-manager.test.ts`.
+`agent/bmad-skills.ts` pins commit `d3861524fe06d70d3acfe28e993b6671f50ee022`, verifies the upstream tag, and copies only allowlisted skills and the upstream license. `/omp:bmad-update` uses the same pinned source; `/omp:bmad-remove` deletes only unmodified files recorded as owned. The manifest is `.bmad-skills-manifest.json` under the active profile agent directory. Collision and modified-file behavior is covered by `tests/bmad-skill-manager.test.ts`.
 
 ## Runtime path: bmad-ui to OMP RPC
 
@@ -49,7 +49,7 @@ sequenceDiagram
     participant RPC as scripts/server/runtime/omp-rpc.ts
     participant OMP as omp --mode rpc --no-ui
     participant Files as Project and UI state files
-    User->>Ext: invoke /bmad-ui
+    User->>Ext: invoke /omp:bmad-ui
     Ext->>UI: start local dev server with project root and state directory
     User->>UI: start a workflow
     UI->>Routes: POST /api/workflow/run-skill
@@ -66,7 +66,7 @@ sequenceDiagram
 
 Concrete source path:
 
-1. `agent/extensions/bmad-ui.ts` registers `/bmad-ui`, `/bmad-ui-stop`, and the three skill commands. It finds the checkout by walking upward from the project directory, starts its dev server bound to `127.0.0.1`, passes `BMAD_PROJECT_ROOT`, and stops the server on explicit stop or main-session shutdown.
+1. `agent/extensions/bmad-ui.ts` registers `/omp:bmad-ui`, `/omp:bmad-ui-stop`, and the three skill commands. It finds the checkout by walking upward from the project directory, starts its dev server bound to `127.0.0.1`, passes `BMAD_PROJECT_ROOT`, and stops the server on explicit stop or main-session shutdown.
 2. `_bmad-ui/_bmad-ui/vite.config.ts` calls `attachApi()` from `scripts/agent-server.ts`; `scripts/server/routes/index.ts` dispatches `/api/*` requests to route modules.
 3. UI callers in `src/app.tsx` and workflow/session screens send requests. `scripts/server/routes/workflow.ts` validates skill names, maps legacy UI IDs to installed BMAD skill names, and builds the OMP prompt. Unsupported skill IDs return HTTP 400 before a session starts.
 4. `scripts/server/runtime/sessions.ts` creates and tracks a managed runtime session. `scripts/server/runtime/omp-rpc.ts` starts `omp --mode rpc --no-ui`, handles JSONL frames and timeouts, and closes or kills the child when it is aborted or fails.
@@ -76,7 +76,7 @@ Concrete source path:
 
 | Data | Current location | Who creates it |
 |---|---|---|
-| Installed BMAD skills and ownership manifest | Active OMP profile agent directory | `/bmad-init` and `/bmad-update`; removed safely by `/bmad-remove` |
+| Installed BMAD skills and ownership manifest | Active OMP profile agent directory | `/omp:bmad-init` and `/omp:bmad-update`; removed safely by `/omp:bmad-remove` |
 | BMAD project setup | Project `_bmad/` | BMAD project setup; not created by profile install |
 | Planning and implementation artifacts | Project `_bmad-output/` | BMAD workflows and the UI's artifact actions |
 | bmad-ui runtime state | `.omp/bmad-ui/` when started by this profile | Profile launcher sets `BMAD_UI_STATE_DIR` |

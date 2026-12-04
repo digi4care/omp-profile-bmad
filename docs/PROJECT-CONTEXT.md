@@ -22,11 +22,11 @@ The referenced commits are local; they were not pushed. This context and session
 Source of truth: [`agent/bmad-skills.ts`](../agent/bmad-skills.ts), registered by [`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts); tests: `tests/bmad-skill-manager.test.ts` and `tests/bmad-profile-extension.test.ts`.
 
 1. Install the profile package into the selected OMP profile. Package installation registers the extension; it does **not** bundle or install the BMAD skill directories.
-2. In the main OMP session, run `/bmad-init`. The extension fetches the pinned BMAD-METHOD source commit `d3861524fe06d70d3acfe28e993b6671f50ee022`, verifies the source, and installs the explicit allowlist (26 skill directories plus the license) into the active profile's `skills/` directory.
+2. In the main OMP session, run `/omp:bmad-init`. The extension fetches the pinned BMAD-METHOD source commit `d3861524fe06d70d3acfe28e993b6671f50ee022`, verifies the source, and installs the explicit allowlist (26 skill directories plus the license) into the active profile's `skills/` directory.
 3. The manager records owned entries and hashes in `.bmad-skills-manifest.json` under that profile's agent directory. It stages installation and rolls back on failure. It refuses to overwrite unmanaged entries or managed entries modified since the recorded install.
-4. Restart OMP after `/bmad-init` or `/bmad-update` so the new skills load.
-5. `/bmad-update` uses the same pinned source and managed-file protections. It is not an implicit upstream-version update; changing the pin requires an intentional source/version change.
-6. `/bmad-remove` removes only entries whose current contents still match the ownership manifest. Modified entries are preserved and remain recorded; unmanaged skills are not removed.
+4. Restart OMP after `/omp:bmad-init` or `/omp:bmad-update` so the new skills load.
+5. `/omp:bmad-update` uses the same pinned source and managed-file protections. It is not an implicit upstream-version update; changing the pin requires an intentional source/version change.
+6. `/omp:bmad-remove` removes only entries whose current contents still match the ownership manifest. Modified entries are preserved and remain recorded; unmanaged skills are not removed.
 
 This is profile-level skill installation only. It does not create project `_bmad/` setup or project artifacts under `_bmad-output/`.
 
@@ -34,7 +34,7 @@ This is profile-level skill installation only. It does not create project `_bmad
 
 Profile-side launcher: [`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts).
 
-- `/bmad-ui` and `/bmad-ui-stop` are main-session commands. The extension searches upward from the project directory for a direct bmad-ui package or a bmad-method-ui checkout with a nested `_bmad-ui` app.
+- `/omp:bmad-ui` and `/omp:bmad-ui-stop` are main-session commands. The extension searches upward from the project directory for a direct bmad-ui package or a bmad-method-ui checkout with a nested `_bmad-ui` app.
 - It requires app dependencies to be installed, starts `npm run dev -- --host 127.0.0.1`, passes `BMAD_PROJECT_ROOT` and (for the nested checkout) `BMAD_UI_STATE_DIR=<project>/.omp/bmad-ui`, then stops the process group on explicit stop or main-session shutdown.
 - The UI request path is: `vite.config.ts` → `scripts/agent-server.ts` → `scripts/server/routes/index.ts` → `routes/workflow.ts` → `runtime/sessions.ts` → `runtime/omp-rpc.ts` → `omp --mode rpc --no-ui`.
 - `POST /api/workflow/run-skill` validates the requested skill, maps legacy UI skill IDs to skills available in the active profile, writes the prompt/session log, and starts an OMP session. Unknown skills return HTTP 400. UI-compatible `/api/orchestrator/*` names remain, but do not launch a separate `bmad-orchestrator` process.

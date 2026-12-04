@@ -11,9 +11,9 @@ persona skills, and workflow skills for analysis, planning, architecture,
 build, review, and testing — available inside one dedicated OMP profile
 without touching their other profiles or their projects' global skill sets.
 
-The package does not bundle BMAD skills. Its profile-only `bmad-init` command
-downloads the pinned BMAD-METHOD v7.1.0 source and installs an allowlisted set
-of 26 skills into the active profile's `skills/` directory:
+The package does not bundle BMAD skills. Its profile-only `/omp:bmad-init`
+command downloads the pinned BMAD-METHOD v7.1.0 source and installs an
+allowlisted set of 26 skills into the active profile's `skills/` directory:
 
 - `bmad` — the BMad Agent advisor, router, and setup manager.
 - `bmod-core-tools` and `bmod-method` — the BMAD core-tools and method
@@ -54,11 +54,11 @@ Profile-specific considerations:
 - **Runtime prerequisites.** Git and network access are required when
   initializing or updating the pinned skill set. BMAD helper scripts use
   `uv`; project-local BMAD module install/update flows use Node.js and npm.
-- **Explicit profile skill lifecycle.** Run `bmad-init` to install the pinned
-  skills, `bmad-update` to refresh files owned by this package, and
-  `bmad-remove` to remove unmodified managed files. The commands do not run
-  when the profile activates. Restart OMP after initialization or update so
-  it reloads the profile skill set. Collisions and user-modified managed files
+- **Explicit profile skill lifecycle.** Run `/omp:bmad-init` to install the
+  pinned skills, `/omp:bmad-update` to refresh files owned by this package,
+  and `/omp:bmad-remove` to remove unmodified managed files. These commands do
+  not run when the profile activates. Restart OMP after initialization or update
+  so it reloads the profile skill set. Collisions and user-modified managed files
   are preserved rather than overwritten or deleted.
 - **First use is project-local.** BMAD stores project state in `_bmad/`. On
   first use in a project, the `bmad` skill offers setup; installing this
@@ -66,9 +66,9 @@ Profile-specific considerations:
 
 ## Optional bmad-ui integration
 
-The profile provides `/bmad-ui` and `/bmad-ui-stop`. The launcher is available
-only while this profile is active. It starts the project's local UI server on
-request and stops it when the OMP session shuts down.
+The profile provides `/omp:bmad-ui` and `/omp:bmad-ui-stop`. The launcher is
+available only while this profile is active. It starts the project's local UI
+server on request and stops it when the OMP session shuts down.
 
 Clone bmad-ui into the project and install the nested app's locked dependencies:
 
@@ -79,8 +79,8 @@ npm exec --yes --package=pnpm@10.19.0 -- \
 ```
 
 The app requires Node.js 24+ and pnpm 10+. From the project root, start OMP
-with this profile and run `/bmad-ui`; the extension prints the local URL. Use
-`/bmad-ui-stop` to stop it.
+with this profile and run `/omp:bmad-ui`; the extension prints the local URL.
+Use `/omp:bmad-ui-stop` to stop it.
 
 The UI starts workflows through `omp --mode rpc --no-ui`, using the active
 profile and project root. Session state is stored in the project's
@@ -105,7 +105,7 @@ older versions and updates the existing installation; it does not create a
 new installation.
 
 Updating this package refreshes the profile extension and its pinned BMAD
-source configuration. Run `bmad-update` to refresh managed skill copies;
+source configuration. Run `/omp:bmad-update` to refresh managed skill copies;
 updating BMAD modules inside a project remains a separate flow driven by the
 `bmad` skill.
 
@@ -124,16 +124,16 @@ to assert the exact version an update installs.
 
 ## Limits
 
-- **Profile-scoped skills.** `bmad-init` installs an allowlisted snapshot only
-  into the active profile. Skills installed elsewhere — shared locations or
+- **Profile-scoped skills.** `/omp:bmad-init` installs an allowlisted snapshot
+  only into the active profile. Skills installed elsewhere — shared locations or
   project-local directories — remain discoverable in other profiles; this
   package does not hide or remove them.
 - **bmad-ui is optional and project-local.** [`lorenzogm/bmad-ui`](https://github.com/lorenzogm/bmad-ui)
   remains a separate application and is not included in the profile payload.
   The profile extension starts a project-local checkout and adapts its
   workflow routes to OMP RPC and the BMAD skills in the active profile.
-- **Pinned upstream snapshot.** `bmad-init` and `bmad-update` use the pinned
-  BMAD-METHOD v7.1.0 commit. They do not track upstream automatically; a newer
+- **Pinned upstream snapshot.** `/omp:bmad-init` and `/omp:bmad-update` use the
+  pinned BMAD-METHOD v7.1.0 commit. They do not track upstream automatically; a newer
   upstream release requires a package update.
 - **Profile-scoped extension.** The package declares only
   `agent/extensions/bmad-ui.ts`; its commands are available only in the
@@ -149,8 +149,7 @@ to assert the exact version an update installs.
 | [`CHANGELOG.md`](CHANGELOG.md) | Package version history; one dated entry per `version` bump |
 | `agent/config.yml` | OMP overlay installed into the target profile (distinct from the root package manifest); declares the profile-local bmad-ui launcher extension and carries the schema modeline |
 | `agent/profile-config.schema.json` | Kit-owned JSON Schema editor aid for the `extensions:` field of `agent/config.yml`; deliberately not a complete OMP config schema |
-| `agent/bmad-skills.ts` | Explicit `bmad-init`, `bmad-update`, and `bmad-remove` commands for the pinned profile-local skill set |
-| `agent/extensions/bmad-ui.ts` | Starts/stops the project-local bmad-ui server and registers the skill lifecycle commands |
+| `agent/bmad-skills.ts` | Explicit `/omp:bmad-init`, `/omp:bmad-update`, and `/omp:bmad-remove` commands for the pinned profile-local skill set |
 
 ## Session context
 
