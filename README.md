@@ -152,6 +152,10 @@ to assert the exact version an update installs.
 | `agent/bmad-skills.ts` | Explicit `bmad-init`, `bmad-update`, and `bmad-remove` commands for the pinned profile-local skill set |
 | `agent/extensions/bmad-ui.ts` | Starts/stops the project-local bmad-ui server and registers the skill lifecycle commands |
 
+## Session context
+
+For a new session, start with [`docs/PROJECT-CONTEXT.md`](docs/PROJECT-CONTEXT.md). It records the BMAD skill procedure, bmad-ui patch, repo boundaries, Beads history, and remaining gaps.
+
 ## Implementation trace
 
-See [`docs/implementation-trace.md`](docs/implementation-trace.md) for the file-level request flow, state locations, tests, local commit boundaries, Beads history, and known gaps. The generated profile and bmad-ui maps are linked there.
+See [`docs/implementation-trace.md`](docs/implementation-trace.md) for the file-level request flow, state locations, tests, local commit history, and evidence. The generated profile and bmad-ui maps are linked there.
