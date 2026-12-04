@@ -1,0 +1,15 @@
+# Local bmad-ui checkout and generated dependencies
+_bmad-ui/
+node_modules/
+
+# Build and test output
+dist/
+coverage/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Operating-system metadata
+.DS_Store

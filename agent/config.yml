@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=./profile-config.schema.json
+# OMP config overlay installed into the selected target profile (distinct
+# The UI launcher is registered only in the profile that owns this overlay.
+extensions:
+  - ./extensions/bmad-ui.ts
