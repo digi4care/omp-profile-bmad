@@ -2,44 +2,93 @@
 
 **Read this before a new session about the BMAD skill procedure or bmad-ui integration.** Status: 2026-12-04. This is a durable project briefing, not a reconstruction of every original implementation decision.
 
-## What the user wants to discuss
+## Current user intent
 
-The next discussion is about the BMAD skill lifecycle procedure and the bmad-ui OMP RPC patch. Do not make another implementation change merely because this file exists; answer the user's current request. The user expects decisions and changes to be traceable in the relevant Git repository and Beads issue.
+The user wants profile-wide BMAD and bmad-ui release management by GitHub tag.
+Commands must show the installed tag/commit and current release tags; install
+and update require an explicit tag; remove must affect only content managed by
+the profile. No automatic installs or updates. For bmad-ui, only OMP-compatible
+stable release tags are eligible.
 
-The original implementation did not have contemporaneous incremental Git/Beads history. The initial commits were snapshots made after implementation. The traceability documents and commits below make the current code understandable; they do not retroactively restore that missing history.
+The profile release-manager implementation is tracked in Bead `bmad-l4a`.
+Keep the profile repository and the separately forked bmad-ui repository as
+distinct Git roots. The fork is `digi4care/bmad-ui`.
 
 ## Repository boundaries and current history
 
 | Repository | Root and package | Known prior commits | What lives there |
 |---|---|---|---|
-| Profile | This directory | Implementation snapshot `97cfe366b57da271c1990d12f47315c326c43e03`; trace docs `c8483e141fd12541f3e0037c26036d2382204547` | OMP profile manifest, pinned BMAD skill lifecycle, and profile extension. |
-| bmad-ui | Separate Git checkout at `_bmad-ui/`; app package at `_bmad-ui/_bmad-ui/` | OMP RPC integration snapshot `69ed5437cf70adb4bc3606b749f2c5bc55b76d73`; trace docs `c3c5525ad6a04cd5c363dd1bf401be0617273a62` | Dashboard, local request handlers, OMP RPC runtime, and app documentation. |
+| Profile | This directory | Implementation snapshot `97cfe366b57da271c1990d12f47315c326c43e03`; trace docs `c8483e141fd12541f3e0037c26036d2382204547` | OMP profile manifest, explicit-tag BMAD skill manager, and profile-scoped bmad-ui release manager/launcher. |
+| bmad-ui | Separate Git checkout at `_bmad-ui/`; app package at `_bmad-ui/_bmad-ui/` | OMP RPC integration snapshot `69ed5437cf70adb4bc3606b749f2c5bc55b76d73`; trace docs `c3c5525ad6a04cd5c363dd1bf401be0617273a62` | Dashboard and app runtime. Profile release manager reads the user's fork `digi4care/bmad-ui`; it does not edit or commit that checkout. |
 
 The referenced commits are local; they were not pushed. This context and session-entry documentation is a later follow-up; consult each Git root for its latest commit rather than treating these hashes as current HEADs. The profile `.gitignore` excludes `_bmad-ui/`, so commit app changes in that checkout, not in the profile repository. Beads epic `ccflow-bmad-v7-workflows-400` was reopened for this follow-up; `.6` is closed and `.7` records this session-context work. The earlier `.1`–`.5` notes were retrospective. A real configured BMAD project was not verified.
 
 ## BMAD skill lifecycle procedure
 
-Source of truth: [`agent/bmad-skills.ts`](../agent/bmad-skills.ts), registered by [`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts); tests: `tests/bmad-skill-manager.test.ts` and `tests/bmad-profile-extension.test.ts`.
+Source of truth: [`agent/bmad-skills.ts`](../agent/bmad-skills.ts), registered
+by [`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts); release
+discovery: [`agent/release-tags.ts`](../agent/release-tags.ts); tests:
+`tests/bmad-skill-manager.test.ts`, `tests/bmad-profile-extension.test.ts`,
+and `tests/release-tags.test.ts`.
 
-1. Install the profile package into the selected OMP profile. Package installation registers the extension; it does **not** bundle or install the BMAD skill directories.
-2. In the main OMP session, run `/omp:bmad-init`. The extension fetches the pinned BMAD-METHOD source commit `d3861524fe06d70d3acfe28e993b6671f50ee022`, verifies the source, and installs the explicit allowlist (26 skill directories plus the license) into the active profile's `skills/` directory.
-3. The manager records owned entries and hashes in `.bmad-skills-manifest.json` under that profile's agent directory. It stages installation and rolls back on failure. It refuses to overwrite unmanaged entries or managed entries modified since the recorded install.
-4. Restart OMP after `/omp:bmad-init` or `/omp:bmad-update` so the new skills load.
-5. `/omp:bmad-update` uses the same pinned source and managed-file protections. It is not an implicit upstream-version update; changing the pin requires an intentional source/version change.
-6. `/omp:bmad-remove` removes only entries whose current contents still match the ownership manifest. Modified entries are preserved and remain recorded; unmanaged skills are not removed.
+1. Install the profile package into the selected OMP profile. Package
+   installation registers the extension; it does not download BMAD skills.
+2. `/omp:bmad` (or `/omp:bmad tags`) performs read-only GitHub release
+   discovery and reports the installed tag/commit, available semantic
+   BMAD-METHOD release tags, and latest stable version.
+3. `/omp:bmad install <tag>` installs exactly the selected published tag only
+   when BMAD is absent. `/omp:bmad update <tag>` updates to exactly the
+   selected tag. Both copy the allowlisted 26 skill directories plus license
+   into the active profile and record tag, commit, and entry hashes in
+   `.bmad-skills-manifest.json`.
+4. The manager stages installation and rolls back on failure. It refuses to
+   overwrite unmanaged entries or managed entries modified since the recorded
+   install. Restart OMP after install or update.
+5. `/omp:bmad remove` removes only unchanged manifest-owned entries; modified
+   entries are preserved and remain recorded. It does not remove other skills.
+6. Release discovery never installs or updates anything automatically. BMAD
+   project `_bmad/` setup and project artifacts under `_bmad-output/` remain
+   separate.
 
-This is profile-level skill installation only. It does not create project `_bmad/` setup or project artifacts under `_bmad-output/`.
+## bmad-ui OMP RPC patch and release manager
 
-## bmad-ui OMP RPC patch
+Profile-side launcher and command registration:
+[`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts). The release
+manager is [`agent/bmad-ui-manager.ts`](../agent/bmad-ui-manager.ts).
 
-Profile-side launcher: [`agent/extensions/bmad-ui.ts`](../agent/extensions/bmad-ui.ts).
+- `/omp:bmad-ui` starts the profile-managed application if installed; otherwise
+  it retains the legacy project-local checkout search. `/omp:bmad-ui-stop`
+  stops the server. `tags`, `install <tag>`, `update <tag>`, and `remove`
+  manage only the profile-owned checkout in the active profile's agent folder.
+- Discovery reads releases from `digi4care/bmad-ui`. It offers stable tags
+  only when their release notes declare a range such as
+  `OMP-Compatible: >=19.4.0 <20.0.0` that includes the installed OMP version.
+  Tags without a matching declaration are not install/update options.
+- The selected compatibility range is stored in `.bmad-ui-manifest.json` and
+  checked before each managed UI launch; an OMP version outside the range
+  blocks startup without automatically installing another tag.
+- Install/update clone the exact selected tag, verify the release tag commit
+  and repository origin, and install the nested app's locked dependencies with
+  pnpm 10.19.0. Update/remove refuse modified or otherwise user-owned checkout
+  content; only generated `_bmad-ui/node_modules/` is ignored for that check.
+- UI project state remains in `<project>/.omp/bmad-ui`; removing the
+  profile-managed checkout does not remove project state or project-local
+  checkouts.
+- During this session the latest observed fork release was `v0.2.1`, but it
+  had no OMP compatibility declaration, so the manager correctly does not offer
+  it. The latest BMAD stable release observed was `v7.2.0`.
 
-- `/omp:bmad-ui` and `/omp:bmad-ui-stop` are main-session commands. The extension searches upward from the project directory for a direct bmad-ui package or a bmad-method-ui checkout with a nested `_bmad-ui` app.
-- It requires app dependencies to be installed, starts `npm run dev -- --host 127.0.0.1`, passes `BMAD_PROJECT_ROOT` and (for the nested checkout) `BMAD_UI_STATE_DIR=<project>/.omp/bmad-ui`, then stops the process group on explicit stop or main-session shutdown.
-- The UI request path is: `vite.config.ts` → `scripts/agent-server.ts` → `scripts/server/routes/index.ts` → `routes/workflow.ts` → `runtime/sessions.ts` → `runtime/omp-rpc.ts` → `omp --mode rpc --no-ui`.
-- `POST /api/workflow/run-skill` validates the requested skill, maps legacy UI skill IDs to skills available in the active profile, writes the prompt/session log, and starts an OMP session. Unknown skills return HTTP 400. UI-compatible `/api/orchestrator/*` names remain, but do not launch a separate `bmad-orchestrator` process.
-- Session controls and output use the session routes/runtime. Project artifacts are read under `_bmad-output/`; the profile's UI state is under `.omp/bmad-ui`. Standalone app runs default to `_bmad-ui/agents/`.
-- The app requires Node.js 24+ and pnpm 10+; focused type and runtime checks are documented in the app README and `docs/development-guide-bmad-orchestrator.md` (historical filename).
+- The UI request path remains: `vite.config.ts` → `scripts/agent-server.ts` →
+  `scripts/server/routes/index.ts` → `routes/workflow.ts` →
+  `runtime/sessions.ts` → `runtime/omp-rpc.ts` → `omp --mode rpc --no-ui`.
+- `POST /api/workflow/run-skill` validates the requested skill, maps legacy UI
+  skill IDs to skills available in the active profile, writes the prompt/session
+  log, and starts an OMP session. Unknown skills return HTTP 400. UI-compatible
+  `/api/orchestrator/*` names remain, but do not launch a separate
+  `bmad-orchestrator` process.
+- App requires Node.js 24+ and pnpm 10+; focused type and runtime checks are
+  documented in the app README and `docs/development-guide-bmad-orchestrator.md`
+  (historical filename).
 
 ## Evidence and known gaps
 

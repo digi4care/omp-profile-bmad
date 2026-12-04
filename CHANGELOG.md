@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.0.0] - 2026-12-04
+
+### Added
+
+- Read-only GitHub release discovery and explicit `install <tag>`,
+  `update <tag>`, and managed `remove` operations for BMAD skills and bmad-ui.
+- bmad-ui compatibility filtering based on an OMP version range declared in
+  the GitHub release notes; the profile-managed checkout installs its locked
+  dependencies and preserves project-local state.
+
+### Changed
+
+- Replace `/omp:bmad-init`, `/omp:bmad-update`, and `/omp:bmad-remove` with the
+  single `/omp:bmad` release manager. No release installs or updates
+  automatically.
+- Profile-managed bmad-ui checkouts take precedence over project-local
+  checkouts; remove affects only a clean profile-managed checkout.
+
 ## [1.0.0] - 2026-12-04
 
 ### Changed

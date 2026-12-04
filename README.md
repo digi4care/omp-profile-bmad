@@ -1,28 +1,29 @@
 # BMAD Profile
 
-BMAD Method v7.1.0 (MIT) skills are installed on request into the active OMP
-profile from a pinned upstream commit. A profile-scoped extension also
-integrates the optional project-local bmad-ui application with OMP RPC.
+BMAD Method skills and the optional bmad-ui application are managed by explicit
+GitHub release tags. Release discovery is read-only; installing or updating
+always requires a tag selected by the user.
 
 ## Intended use
 
-This profile is for OMP users who want the BMAD Method — its advisor/router,
-persona skills, and workflow skills for analysis, planning, architecture,
-build, review, and testing — available inside one dedicated OMP profile
-without touching their other profiles or their projects' global skill sets.
+This profile provides BMAD's advisor/router, persona skills, and workflow
+skills inside one dedicated OMP profile without touching other profiles or
+project-global skill sets.
 
-The package does not bundle BMAD skills. Its profile-only `/omp:bmad-init`
-command downloads the pinned BMAD-METHOD v7.1.0 source and installs an
-allowlisted set of 26 skills into the active profile's `skills/` directory:
+The package does not bundle BMAD skills. `/omp:bmad` checks upstream releases
+when invoked and reports the installed tag and commit, published semantic
+BMAD-METHOD release tags, and the latest stable version. Manage the allowlisted
+set of 26 skills with an explicit tag:
 
-- `bmad` — the BMad Agent advisor, router, and setup manager.
-- `bmod-core-tools` and `bmod-method` — the BMAD core-tools and method
-  modules.
-- `bmad-agent-*` persona skills and `bmad-*` workflow skills for analysis,
-  planning, architecture, development, review, testing, and related workflows.
+```text
+/omp:bmad
+/omp:bmad install <tag>
+/omp:bmad update <tag>
+/omp:bmad remove
+```
 
-The download runs only after an explicit command. Skills are copied into the
-selected OMP profile, not into the project or other profiles.
+Installing or updating copies skills only into the active profile. It does not
+create project BMAD state or update BMAD modules within a project.
 
 ## Installation
 
@@ -52,40 +53,53 @@ omp-profile install --profile "$PROFILE_SLUG" \
 Profile-specific considerations:
 
 - **Runtime prerequisites.** Git and network access are required when
-  initializing or updating the pinned skill set. BMAD helper scripts use
-  `uv`; project-local BMAD module install/update flows use Node.js and npm.
-- **Explicit profile skill lifecycle.** Run `/omp:bmad-init` to install the
-  pinned skills, `/omp:bmad-update` to refresh files owned by this package,
-  and `/omp:bmad-remove` to remove unmodified managed files. These commands do
-  not run when the profile activates. Restart OMP after initialization or update
-  so it reloads the profile skill set. Collisions and user-modified managed files
-  are preserved rather than overwritten or deleted.
+  installing/updating BMAD or bmad-ui. BMAD helper scripts use `uv`; bmad-ui
+  installation requires Node.js 24+, npm, and pnpm 10+.
+- **Explicit profile skill lifecycle.** `/omp:bmad` displays current and
+  available releases without changing files. `/omp:bmad install <tag>` installs
+  only if BMAD is absent; `/omp:bmad update <tag>` installs exactly that tag;
+  `/omp:bmad remove` removes only unchanged files recorded in the manager
+  manifest. No automatic updates. Restart OMP after install or update.
 - **First use is project-local.** BMAD stores project state in `_bmad/`. On
   first use in a project, the `bmad` skill offers setup; installing this
   profile does not create project state.
 
 ## Optional bmad-ui integration
 
-The profile provides `/omp:bmad-ui` and `/omp:bmad-ui-stop`. The launcher is
-available only while this profile is active. It starts the project's local UI
-server on request and stops it when the OMP session shuts down.
+`/omp:bmad-ui` starts the managed UI (or a project-local checkout if none is
+managed); `/omp:bmad-ui-stop` stops it. The same command manages releases:
 
-Clone bmad-ui into the project and install the nested app's locked dependencies:
-
-```sh
-git clone https://github.com/lorenzogm/bmad-ui.git _bmad-ui
-npm exec --yes --package=pnpm@10.19.0 -- \
-  pnpm --dir _bmad-ui/_bmad-ui install --frozen-lockfile
+```text
+/omp:bmad-ui tags
+/omp:bmad-ui install <tag>
+/omp:bmad-ui update <tag>
+/omp:bmad-ui remove
 ```
 
-The app requires Node.js 24+ and pnpm 10+. From the project root, start OMP
-with this profile and run `/omp:bmad-ui`; the extension prints the local URL.
-Use `/omp:bmad-ui-stop` to stop it.
+The manager reads releases from `digi4care/bmad-ui` and offers only stable
+release tags whose GitHub release notes contain an OMP compatibility range,
+for example `OMP-Compatible: >=19.4.0 <20.0.0`. It checks that range against
+the installed OMP version. Releases without a valid matching declaration are
+not install/update options. No automatic updates.
 
-The UI starts workflows through `omp --mode rpc --no-ui`, using the active
-profile and project root. Session state is stored in the project's
-`.omp/bmad-ui/` directory rather than the checkout. The UI can trigger project
-actions, so use it only in a trusted project.
+Installing a UI tag clones it into the active profile and installs its locked
+dependencies with pnpm 10.19.0. It does not modify a project-local checkout.
+When both exist, the profile-managed checkout takes precedence. The manager
+removes only an unchanged profile-managed checkout; project-local checkouts
+and project state are preserved.
+
+The explicit UI install command runs `pnpm install --frozen-lockfile` and its
+package lifecycle scripts for the selected release. Install only releases you
+trust.
+
+The app requires Node.js 24+ and pnpm 10+. Its workflows use OMP RPC with the
+active profile and project root. Session state remains per project in
+`.omp/bmad-ui/`. The UI can trigger project actions; use it only in a trusted
+project.
+
+The selected compatibility range is stored in the profile manifest and checked
+on each launch. If the OMP version falls outside it, the UI will not start until
+you explicitly install or update to a compatible tag, or remove the managed UI.
 
 ## Updating
 
@@ -104,10 +118,10 @@ The update uses the source recorded for the existing installation by default.
 older versions and updates the existing installation; it does not create a
 new installation.
 
-Updating this package refreshes the profile extension and its pinned BMAD
-source configuration. Run `/omp:bmad-update` to refresh managed skill copies;
-updating BMAD modules inside a project remains a separate flow driven by the
-`bmad` skill.
+Updating this package refreshes the release manager, not the selected BMAD or
+bmad-ui release. Run `/omp:bmad update <tag>` or `/omp:bmad-ui update <tag>` to
+update the explicitly managed source. Updating BMAD modules inside a project
+remains a separate flow driven by the `bmad` skill.
 
 ## For AI agents
 
@@ -124,17 +138,18 @@ to assert the exact version an update installs.
 
 ## Limits
 
-- **Profile-scoped skills.** `/omp:bmad-init` installs an allowlisted snapshot
-  only into the active profile. Skills installed elsewhere — shared locations or
-  project-local directories — remain discoverable in other profiles; this
-  package does not hide or remove them.
-- **bmad-ui is optional and project-local.** [`lorenzogm/bmad-ui`](https://github.com/lorenzogm/bmad-ui)
-  remains a separate application and is not included in the profile payload.
-  The profile extension starts a project-local checkout and adapts its
-  workflow routes to OMP RPC and the BMAD skills in the active profile.
-- **Pinned upstream snapshot.** `/omp:bmad-init` and `/omp:bmad-update` use the
-  pinned BMAD-METHOD v7.1.0 commit. They do not track upstream automatically; a newer
-  upstream release requires a package update.
+- **Profile-scoped skills.** `/omp:bmad install <tag>` installs an allowlisted
+  snapshot only into the active profile. Skills installed elsewhere — shared
+  locations or project-local directories — remain discoverable in other
+  profiles; this package does not hide or remove them.
+- **bmad-ui is separate source.** The profile manager fetches releases from
+  [`digi4care/bmad-ui`](https://github.com/digi4care/bmad-ui) and installs a
+  selected compatible tag into the active profile. The app is not bundled in
+  this package. Project-local checkouts and the project's `.omp/bmad-ui/` state
+  remain separate.
+- **No automatic release changes.** Commands discover current GitHub releases
+  on request; install and update require an explicit tag. UI tags without a
+  matching OMP compatibility declaration are rejected.
 - **Profile-scoped extension.** The package declares only
   `agent/extensions/bmad-ui.ts`; its commands are available only in the
   selected profile. Project-level UI files and BMAD setup remain per-project.
@@ -149,7 +164,9 @@ to assert the exact version an update installs.
 | [`CHANGELOG.md`](CHANGELOG.md) | Package version history; one dated entry per `version` bump |
 | `agent/config.yml` | OMP overlay installed into the target profile (distinct from the root package manifest); declares the profile-local bmad-ui launcher extension and carries the schema modeline |
 | `agent/profile-config.schema.json` | Kit-owned JSON Schema editor aid for the `extensions:` field of `agent/config.yml`; deliberately not a complete OMP config schema |
-| `agent/bmad-skills.ts` | Explicit `/omp:bmad-init`, `/omp:bmad-update`, and `/omp:bmad-remove` commands for the pinned profile-local skill set |
+| `agent/bmad-skills.ts` | `/omp:bmad` status, release discovery, exact-tag install/update, and safe removal for profile-local BMAD skills |
+| `agent/release-tags.ts` | Read-only GitHub release discovery, stable-tag selection, and OMP range filtering |
+| `agent/bmad-ui-manager.ts` | Profile-managed bmad-ui exact-tag install/update/remove with clean-checkout ownership checks |
 
 ## Session context
 

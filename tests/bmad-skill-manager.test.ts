@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { installBmadSkillsFromSource, removeBmadSkills } from "../agent/bmad-skills.ts"
+import { installBmadSkillsFromSource, registerBmadProfileCommands, removeBmadSkills } from "../agent/bmad-skills.ts"
 
 const skillSources = [
   ["bmad-advanced-elicitation", "core-tools"],
@@ -66,7 +66,7 @@ test("installs only managed BMAD skills under the supplied profile directory", a
   await mkdir(personalSkill, { recursive: true })
   await writeFile(path.join(personalSkill, "SKILL.md"), "user-owned\n")
 
-  await installBmadSkillsFromSource(agentDir, source)
+  await installBmadSkillsFromSource(agentDir, source, "v7.2.0", "test-commit")
 
   const installed = await readdir(path.join(agentDir, "skills"))
   expect(installed).toContain("bmad-agent-dev")
@@ -77,6 +77,8 @@ test("installs only managed BMAD skills under the supplied profile directory", a
     .toBe("reference for bmad-agent-dev\n")
   expect(JSON.parse(await readFile(path.join(agentDir, ".bmad-skills-manifest.json"), "utf8")).entries)
     .toHaveProperty("bmad-agent-dev")
+  expect(JSON.parse(await readFile(path.join(agentDir, ".bmad-skills-manifest.json"), "utf8")))
+    .toMatchObject({ schemaVersion: 2, sourceTag: "v7.2.0", sourceCommit: "test-commit" })
 })
 
 test("updates unchanged managed skills and removes the refreshed bundle", async () => {
@@ -85,9 +87,9 @@ test("updates unchanged managed skills and removes the refreshed bundle", async 
   const sourceSkill = path.join(source, "skills", "method", "bmad-agent-dev", "SKILL.md")
   const installedSkill = path.join(agentDir, "skills", "bmad-agent-dev", "SKILL.md")
 
-  await installBmadSkillsFromSource(agentDir, source)
+  await installBmadSkillsFromSource(agentDir, source, "v7.2.0", "test-commit")
   await writeFile(sourceSkill, "---\nname: bmad-agent-dev\nversion: updated\n---\n")
-  await installBmadSkillsFromSource(agentDir, source)
+  await installBmadSkillsFromSource(agentDir, source, "v7.3.0", "test-commit-next")
 
   expect(await readFile(installedSkill, "utf8")).toContain("version: updated")
   const result = await removeBmadSkills(agentDir)
@@ -100,11 +102,11 @@ test("rejects an incomplete source without changing the existing profile bundle"
   const agentDir = await makeAgentDir()
   const installedSkill = path.join(agentDir, "skills", "bmad-agent-dev", "SKILL.md")
 
-  await installBmadSkillsFromSource(agentDir, source)
+  await installBmadSkillsFromSource(agentDir, source, "v7.2.0", "test-commit")
   const original = await readFile(installedSkill, "utf8")
   await rm(path.join(source, "skills", "method", "bmad-agent-dev"), { recursive: true })
 
-  await expect(installBmadSkillsFromSource(agentDir, source)).rejects.toThrow()
+  await expect(installBmadSkillsFromSource(agentDir, source, "v7.3.0", "test-commit-next")).rejects.toThrow()
   expect(await readFile(installedSkill, "utf8")).toBe(original)
 })
 
@@ -115,15 +117,62 @@ test("refuses to overwrite unmanaged collisions and preserves modified skills on
   await mkdir(collision, { recursive: true })
   await writeFile(path.join(collision, "SKILL.md"), "user-owned collision\n")
 
-  await expect(installBmadSkillsFromSource(agentDir, source)).rejects.toThrow("unmanaged profile skill")
+  await expect(installBmadSkillsFromSource(agentDir, source, "v7.2.0", "test-commit")).rejects.toThrow("unmanaged profile skill")
   expect(await readFile(path.join(collision, "SKILL.md"), "utf8")).toBe("user-owned collision\n")
 
   await rm(collision, { recursive: true })
-  await installBmadSkillsFromSource(agentDir, source)
+  await installBmadSkillsFromSource(agentDir, source, "v7.2.0", "test-commit")
   await writeFile(path.join(collision, "SKILL.md"), "user edits\n")
   const result = await removeBmadSkills(agentDir)
 
   expect(result.preserved).toContain("bmad-agent-dev")
   expect(await readFile(path.join(collision, "SKILL.md"), "utf8")).toBe("user edits\n")
   expect(await readdir(path.join(agentDir, "skills"))).toEqual(["bmad-agent-dev"])
+})
+
+test("installs the exact BMAD release tag explicitly selected by the user", async () => {
+  const source = await makeSource()
+  const agentDir = await makeAgentDir()
+  const commands = new Map<string, unknown>()
+  const messages: string[] = []
+  let downloadedTag = ""
+  registerBmadProfileCommands({
+    registerCommand(name, command) {
+      commands.set(name, command)
+    },
+  }, async () => agentDir, {
+    listReleases: async () => [{
+      tag: "v7.2.0",
+      name: "v7.2.0",
+      prerelease: false,
+      publishedAt: "",
+      url: "",
+      body: "",
+    }],
+    downloadSource: async tag => {
+      downloadedTag = tag
+      return {
+        root: source,
+        tag,
+        commit: "a".repeat(40),
+        cleanup: async () => {},
+      }
+    },
+  })
+
+  const command = commands.get("omp:bmad") as {
+    handler(args: string, context: {
+      agent: { kind: string }
+      ui: { notify(message: string, level: string): void }
+    }): Promise<void>
+  }
+  await command.handler("install v7.2.0", {
+    agent: { kind: "main" },
+    ui: { notify(message) { messages.push(message) } },
+  })
+
+  const manifest = JSON.parse(await readFile(path.join(agentDir, ".bmad-skills-manifest.json"), "utf8"))
+  expect(downloadedTag).toBe("v7.2.0")
+  expect(manifest).toMatchObject({ sourceTag: "v7.2.0", sourceCommit: "a".repeat(40) })
+  expect(messages[0]).toContain("Restart OMP to load the skills")
 })

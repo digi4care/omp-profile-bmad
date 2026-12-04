@@ -4,12 +4,19 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, wri
 import os from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
+import {
+  BMAD_REPOSITORY,
+  isSemverReleaseTag,
+  latestStableRelease,
+  listGitHubReleases,
+  type GitHubRelease,
+} from "./release-tags.ts"
 
 const execFileAsync = promisify(execFile)
 const SOURCE_REPOSITORY = "https://github.com/bmad-code-org/BMAD-METHOD.git"
-export const BMAD_SOURCE_COMMIT = "d3861524fe06d70d3acfe28e993b6671f50ee022"
 const MANIFEST_NAME = ".bmad-skills-manifest.json"
-const MANIFEST_VERSION = 1
+const MANIFEST_VERSION = 2
+const LEGACY_MANIFEST_VERSION = 1
 
 const SKILL_SOURCES = [
   ["bmad-advanced-elicitation", "skills/core-tools/bmad-advanced-elicitation"],
@@ -46,11 +53,14 @@ const SOURCE_DIRECTORIES = [...new Set(SKILL_SOURCES.map(([, source]) => source)
 
 export type DownloadedBmadSource = {
   root: string
+  tag: string
+  commit: string
   cleanup(): Promise<void>
 }
 
 type Manifest = {
-  schemaVersion: 1
+  schemaVersion: 1 | 2
+  sourceTag?: string
   sourceCommit: string
   entries: Record<string, string>
 }
@@ -69,6 +79,10 @@ type CommandRegistrar = {
     },
   ): void
 }
+export type BmadManagerDependencies = {
+  listReleases?: (repository: string) => Promise<GitHubRelease[]>
+  downloadSource?: (tag: string) => Promise<DownloadedBmadSource>
+}
 
 async function runGit(args: string[], cwd?: string): Promise<string> {
   const { stdout } = await execFileAsync("git", args, {
@@ -80,7 +94,10 @@ async function runGit(args: string[], cwd?: string): Promise<string> {
   return stdout.trim()
 }
 
-export async function downloadPinnedBmadSource(): Promise<DownloadedBmadSource> {
+export async function downloadBmadSource(tag: string): Promise<DownloadedBmadSource> {
+  if (!isSemverReleaseTag(tag)) {
+    throw new Error(`Invalid BMAD release tag: ${tag}`)
+  }
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), "omp-bmad-skills-"))
   const checkout = path.join(tempRoot, "source")
 
@@ -91,22 +108,20 @@ export async function downloadPinnedBmadSource(): Promise<DownloadedBmadSource> 
       "--depth",
       "1",
       "--branch",
-      "v7.1.0",
+      tag,
       "--no-checkout",
       SOURCE_REPOSITORY,
       checkout,
     ])
-    const commit = await runGit(["-C", checkout, "rev-parse", "refs/tags/v7.1.0^{commit}"])
-    if (commit !== BMAD_SOURCE_COMMIT) {
-      throw new Error(`BMAD v7.1.0 resolved to unexpected commit ${commit}`)
-    }
-
+    const commit = await runGit(["-C", checkout, "rev-parse", `refs/tags/${tag}^{commit}`])
     await runGit(["-C", checkout, "sparse-checkout", "init", "--cone"])
     await runGit(["-C", checkout, "sparse-checkout", "set", ...SOURCE_DIRECTORIES])
-    await runGit(["-C", checkout, "switch", "--detach", BMAD_SOURCE_COMMIT])
+    await runGit(["-C", checkout, "switch", "--detach", commit])
 
     return {
       root: checkout,
+      tag,
+      commit,
       cleanup: () => rm(tempRoot, { recursive: true, force: true }),
     }
   } catch (error) {
@@ -166,15 +181,15 @@ async function readManifest(agentDir: string): Promise<Manifest | undefined> {
   if (
     !parsed ||
     typeof parsed !== "object" ||
-    (parsed as Manifest).schemaVersion !== MANIFEST_VERSION ||
+    ![LEGACY_MANIFEST_VERSION, MANIFEST_VERSION].includes((parsed as Manifest).schemaVersion) ||
     typeof (parsed as Manifest).sourceCommit !== "string" ||
+    ((parsed as Manifest).schemaVersion === MANIFEST_VERSION && typeof (parsed as Manifest).sourceTag !== "string") ||
     !(parsed as Manifest).entries ||
     typeof (parsed as Manifest).entries !== "object" ||
     Array.isArray((parsed as Manifest).entries)
   ) {
     throw new Error("BMAD skill manifest has an unsupported format")
   }
-
   const manifest = parsed as Manifest
   for (const [name, digest] of Object.entries(manifest.entries)) {
     if (!MANAGED_NAMES.includes(name) || !/^[a-f0-9]{64}$/.test(digest)) {
@@ -204,7 +219,12 @@ async function validateSourceTree(root: string, target: string): Promise<void> {
 }
 
 
-export async function installBmadSkillsFromSource(agentDir: string, sourceRoot: string): Promise<void> {
+export async function installBmadSkillsFromSource(
+  agentDir: string,
+  sourceRoot: string,
+  sourceTag: string,
+  sourceCommit: string,
+): Promise<void> {
   const root = path.resolve(agentDir)
   const skillsRoot = path.join(root, "skills")
   const manifestPath = path.join(root, MANIFEST_NAME)
@@ -261,7 +281,12 @@ export async function installBmadSkillsFromSource(agentDir: string, sourceRoot: 
     await copyFile(licenseSource, licenseStaged)
     entries["LICENSE-BMAD-METHOD"] = await hashPath(licenseStaged)
 
-    const next: Manifest = { schemaVersion: MANIFEST_VERSION, sourceCommit: BMAD_SOURCE_COMMIT, entries }
+    const next: Manifest = {
+      schemaVersion: MANIFEST_VERSION,
+      sourceTag,
+      sourceCommit,
+      entries,
+    }
     await writeFile(path.join(stage, "manifest.json"), `${JSON.stringify(next, null, 2)}\n`, { flag: "wx" })
 
     await mkdir(skillsRoot, { recursive: true })
@@ -353,53 +378,100 @@ export async function removeBmadSkills(agentDir: string): Promise<{ removed: str
   return { removed, preserved }
 }
 
+function parseBmadCommand(args: string): { action: string; tag?: string; invalid: boolean } {
+  const parts = args.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return { action: "status", invalid: false }
+  return { action: parts[0].toLowerCase(), tag: parts[1], invalid: parts.length > 2 }
+}
+
+function commandReleaseSummary(releases: GitHubRelease[]): string {
+  const versionReleases = releases.filter(release => isSemverReleaseTag(release.tag))
+  const latest = latestStableRelease(versionReleases)
+  const tags = versionReleases.map(release => {
+    const isLatestStable = release.tag === latest?.tag
+    const isPrerelease = release.prerelease || release.tag.includes("-")
+    const annotation = isLatestStable ? " (latest stable)" : isPrerelease ? " (pre-release)" : ""
+    return `${release.tag}${annotation}`
+  }).join(", ")
+  return `Latest stable release: ${latest?.tag ?? "none"}. Release tags: ${tags || "none"}.`
+}
+
 export function registerBmadProfileCommands(
   pi: CommandRegistrar,
   getAgentDir: () => Promise<string>,
-  downloadSource: () => Promise<DownloadedBmadSource> = downloadPinnedBmadSource,
+  dependencies: BmadManagerDependencies = {},
 ): void {
-  const runInstall = async (context: CommandContext, label: string) => {
-    if (context.agent.kind !== "main") {
-      context.ui.notify(`Run /${label} from the main session.`, "warning")
-      return
-    }
-    let source: DownloadedBmadSource | undefined
-    try {
-      source = await downloadSource()
-      await installBmadSkillsFromSource(await getAgentDir(), source.root)
-      context.ui.notify(`BMAD v7.1.0 skills initialized in the active OMP profile. Restart OMP to load them.`, "info")
-    } catch (error) {
-      context.ui.notify(error instanceof Error ? error.message : String(error), "error")
-    } finally {
-      if (source) {
-        await source.cleanup().catch(error => {
-          context.ui.notify(`BMAD source cleanup failed: ${error instanceof Error ? error.message : String(error)}`, "warning")
-        })
-      }
-    }
-  }
+  const listReleases = dependencies.listReleases ?? listGitHubReleases
+  const downloadSource = dependencies.downloadSource ?? downloadBmadSource
 
-  pi.registerCommand("omp:bmad-init", {
-    description: "Download and initialize BMAD v7.1.0 skills in the active OMP profile",
-    handler: (_args, context) => runInstall(context, "omp:bmad-init"),
-  })
-  pi.registerCommand("omp:bmad-update", {
-    description: "Refresh the managed BMAD v7.1.0 skills in the active OMP profile",
-    handler: (_args, context) => runInstall(context, "omp:bmad-update"),
-  })
-  pi.registerCommand("omp:bmad-remove", {
-    description: "Remove unmodified BMAD skills managed by this profile",
-    handler: async (_args, context) => {
+  pi.registerCommand("omp:bmad", {
+    description: "Inspect BMAD releases and explicitly install, update, or remove profile skills",
+    handler: async (args, context) => {
       if (context.agent.kind !== "main") {
-        context.ui.notify("Run /omp:bmad-remove from the main session.", "warning")
+        context.ui.notify("Run /omp:bmad from the main session.", "warning")
+        return
+      }
+
+      const { action, tag, invalid } = parseBmadCommand(args)
+      if (
+        invalid ||
+        !["status", "tags", "install", "update", "remove"].includes(action) ||
+        ((action === "install" || action === "update") && !tag) ||
+        ((action === "status" || action === "tags" || action === "remove") && tag)
+      ) {
+        context.ui.notify("Usage: /omp:bmad [status|tags|install <tag>|update <tag>|remove]", "error")
         return
       }
       try {
-        const result = await removeBmadSkills(await getAgentDir())
-        const message = result.preserved.length
-          ? `Removed ${result.removed.length} BMAD entries; preserved modified entries: ${result.preserved.join(", ")}.`
-          : `Removed ${result.removed.length} managed BMAD entries.`
-        context.ui.notify(message, result.preserved.length ? "warning" : "info")
+        const agentDir = await getAgentDir()
+        if (action === "remove") {
+          const result = await removeBmadSkills(agentDir)
+          const message = result.preserved.length
+            ? `Removed ${result.removed.length} BMAD entries; preserved modified entries: ${result.preserved.join(", ")}.`
+            : `Removed ${result.removed.length} managed BMAD entries.`
+          context.ui.notify(message, result.preserved.length ? "warning" : "info")
+          return
+        }
+
+        if (action === "status" || action === "tags") {
+          const [releases, installed] = await Promise.all([
+            listReleases(BMAD_REPOSITORY),
+            readManifest(agentDir),
+          ])
+          const current = installed
+            ? `Installed: ${installed.sourceTag ?? "legacy tag unknown"} @ ${installed.sourceCommit}.`
+            : "BMAD skills are not installed."
+          context.ui.notify(`${current} ${commandReleaseSummary(releases)} Use /omp:bmad install <tag> or /omp:bmad update <tag>.`, "info")
+          return
+        }
+
+        const installed = await readManifest(agentDir)
+        if (action === "install" && installed) {
+          throw new Error("BMAD skills are already installed; use /omp:bmad update <tag>.")
+        }
+        if (action === "update" && !installed) {
+          throw new Error("BMAD skills are not installed; use /omp:bmad install <tag>.")
+        }
+        if (installed?.sourceTag === tag) {
+          context.ui.notify(`BMAD ${tag} is already installed.`, "info")
+          return
+        }
+
+        const releases = await listReleases(BMAD_REPOSITORY)
+        if (!releases.some(release => release.tag === tag && isSemverReleaseTag(release.tag))) {
+          throw new Error(`BMAD tag ${tag} is not a published GitHub release. Run /omp:bmad tags to see available tags.`)
+        }
+
+        const source = await downloadSource(tag)
+        try {
+          if (source.tag !== tag) throw new Error(`Downloaded BMAD tag ${source.tag} does not match requested tag ${tag}.`)
+          await installBmadSkillsFromSource(agentDir, source.root, source.tag, source.commit)
+          context.ui.notify(`BMAD ${tag} installed in the active OMP profile. Restart OMP to load the skills.`, "info")
+        } finally {
+          await source.cleanup().catch(error => {
+            context.ui.notify(`BMAD source cleanup failed: ${error instanceof Error ? error.message : String(error)}`, "warning")
+          })
+        }
       } catch (error) {
         context.ui.notify(error instanceof Error ? error.message : String(error), "error")
       }

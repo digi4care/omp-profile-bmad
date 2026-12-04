@@ -116,19 +116,27 @@ async function stopUi(): Promise<void> {
   await waitForClose(child, STOP_TIMEOUT_MS);
 }
 
-function startUi(cwd: string): Promise<string> {
+async function startUi(cwd: string, agentDir: string): Promise<string> {
   if (uiProcess && uiProcess.exitCode === null && uiProcess.signalCode === null && uiUrl) {
     return Promise.resolve(uiUrl);
   }
   if (startPromise) return startPromise;
 
-  const uiLocation = findUiDirectory(cwd);
+  const projectRoot = path.resolve(cwd);
+  const managedDirectory = await managedBmadUiAppDirectory(agentDir);
+  const uiLocation = managedDirectory
+    ? {
+        directory: managedDirectory,
+        projectRoot,
+        stateDir: path.join(projectRoot, ".omp", "bmad-ui"),
+      }
+    : findUiDirectory(cwd);
   if (!uiLocation) {
     return Promise.reject(
-      new Error("Could not find a bmad-ui checkout. Install it in the project as _bmad-ui/ first."),
+      new Error("Could not find a bmad-ui checkout. Run /omp:bmad-ui tags, then install an OMP-compatible release, or place a project-local checkout in _bmad-ui/."),
     );
   }
-  const { directory: uiDirectory, projectRoot, stateDir } = uiLocation;
+  const { directory: uiDirectory, projectRoot: uiProjectRoot, stateDir } = uiLocation;
   if (!existsSync(path.join(uiDirectory, "node_modules"))) {
     return Promise.reject(
       new Error(`Dependencies are missing in ${uiDirectory}; run pnpm install there first.`),
@@ -139,7 +147,7 @@ function startUi(cwd: string): Promise<string> {
     cwd: uiDirectory,
     env: {
       ...process.env,
-      BMAD_PROJECT_ROOT: projectRoot,
+      BMAD_PROJECT_ROOT: uiProjectRoot,
       ...(stateDir ? { BMAD_UI_STATE_DIR: stateDir } : {}),
     },
     detached: process.platform !== "win32",
@@ -154,30 +162,29 @@ function startUi(cwd: string): Promise<string> {
   });
 
   let recentOutput = "";
-  const startup = new Promise<string>((resolve, reject) => {
-    let settled = false;
-    const finish = (error?: Error, url?: string) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error);
-      else if (url) resolve(url);
-    };
-    const onOutput = (chunk: Buffer | string) => {
-      recentOutput = `${recentOutput}${chunk.toString()}`.slice(-4_000);
-      const match = recentOutput.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/);
-      if (match) finish(undefined, match[0]);
-    };
-    const timer = setTimeout(() => {
-      finish(new Error(`bmad-ui did not report a local URL within ${START_TIMEOUT_MS / 1_000} seconds.`));
-    }, START_TIMEOUT_MS);
+  const { promise: startup, resolve, reject } = Promise.withResolvers<string>();
+  let settled = false;
+  const finish = (error?: Error, url?: string) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    if (error) reject(error);
+    else if (url) resolve(url);
+  };
+  const onOutput = (chunk: Buffer | string) => {
+    recentOutput = `${recentOutput}${chunk.toString()}`.slice(-4_000);
+    const match = recentOutput.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/);
+    if (match) finish(undefined, match[0]);
+  };
+  const timer = setTimeout(() => {
+    finish(new Error(`bmad-ui did not report a local URL within ${START_TIMEOUT_MS / 1_000} seconds.`));
+  }, START_TIMEOUT_MS);
 
-    child.stdout?.on("data", onOutput);
-    child.stderr?.on("data", onOutput);
-    child.once("error", error => finish(new Error(`Could not start bmad-ui: ${error.message}`)));
-    child.once("close", code => {
-      finish(new Error(`bmad-ui exited before becoming ready (code ${code ?? "unknown"}).${recentOutput ? ` ${recentOutput.trim()}` : ""}`));
-    });
+  child.stdout?.on("data", onOutput);
+  child.stderr?.on("data", onOutput);
+  child.once("error", error => finish(new Error(`Could not start bmad-ui: ${error.message}`)));
+  child.once("close", code => {
+    finish(new Error(`bmad-ui exited before becoming ready (code ${code ?? "unknown"}).${recentOutput ? ` ${recentOutput.trim()}` : ""}`));
   });
 
   startPromise = startup
@@ -197,16 +204,54 @@ function startUi(cwd: string): Promise<string> {
 
 export default function bmadUiExtension(pi: ExtensionAPI): void {
   pi.registerCommand("omp:bmad-ui", {
-    description: "Start the project-local BMAD UI (available only in this profile)",
-    handler: async (_args, ctx) => {
+    description: "Start or manage the OMP-compatible bmad-ui release for this profile",
+    handler: async (args, ctx) => {
       if (ctx.agent.kind !== "main") {
-        ctx.ui.notify("Start bmad-ui from the main session.", "warning");
+        ctx.ui.notify("Run /omp:bmad-ui from the main session.", "warning");
+        return;
+      }
+
+      const [action, tag, ...extra] = args.trim().split(/\s+/).filter(Boolean);
+      if (!action || action === "start") {
+        if (tag || extra.length) {
+          ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
+          return;
+        }
+        try {
+          const url = await startUi(ctx.cwd, await getAgentDir());
+          ctx.ui.notify(`bmad-ui is running at ${url}`, "info");
+        } catch (error) {
+          ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+        }
+        return;
+      }
+
+      if (
+        extra.length ||
+        (["install", "update"].includes(action) && !tag) ||
+        (["status", "tags", "remove", "stop"].includes(action) && tag)
+      ) {
+        ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
+        return;
+      }
+      if (action === "stop") {
+        await stopUi();
+        ctx.ui.notify("bmad-ui stopped.", "info");
+        return;
+      }
+      if (!["status", "tags", "install", "update", "remove"].includes(action)) {
+        ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
         return;
       }
 
       try {
-        const url = await startUi(ctx.cwd);
-        ctx.ui.notify(`bmad-ui is running at ${url}`, "info");
+        if (action === "install" || action === "update" || action === "remove") await stopUi();
+        const message = await manageBmadUi(
+          action as "status" | "tags" | "install" | "update" | "remove",
+          tag,
+          await getAgentDir(),
+        );
+        ctx.ui.notify(message, "info");
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
       }
