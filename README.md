@@ -151,3 +151,7 @@ to assert the exact version an update installs.
 | `agent/profile-config.schema.json` | Kit-owned JSON Schema editor aid for the `extensions:` field of `agent/config.yml`; deliberately not a complete OMP config schema |
 | `agent/bmad-skills.ts` | Explicit `bmad-init`, `bmad-update`, and `bmad-remove` commands for the pinned profile-local skill set |
 | `agent/extensions/bmad-ui.ts` | Starts/stops the project-local bmad-ui server and registers the skill lifecycle commands |
+
+## Implementation trace
+
+See [`docs/implementation-trace.md`](docs/implementation-trace.md) for the file-level request flow, state locations, tests, local commit boundaries, Beads history, and known gaps. The generated profile and bmad-ui maps are linked there.
