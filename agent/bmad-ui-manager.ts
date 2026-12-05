@@ -4,12 +4,9 @@ import path from "node:path"
 import { promisify } from "node:util"
 import {
   BMAD_UI_REPOSITORY,
-  compatibleUiReleases,
-  isOmpVersionCompatibleWithRange,
-  latestStableRelease,
-  listGitHubReleases,
-  ompCompatibilityRange,
-  type GitHubRelease,
+  listGitHubTags,
+  stableGitHubTags,
+  type GitHubTag,
 } from "./release-tags.ts"
 
 const execFileAsync = promisify(execFile)
@@ -23,13 +20,11 @@ export type BmadUiManifest = {
   repository: string
   tag: string
   commit: string
-  ompCompatibility: string
 }
 
 export type BmadUiManagerDependencies = {
-  listReleases?: (repository: string) => Promise<GitHubRelease[]>
-  getOmpVersion?: () => Promise<string>
-  cloneRelease?: (tag: string, directory: string) => Promise<string>
+  listTags?: (repository: string) => Promise<GitHubTag[]>
+  cloneTag?: (tag: string, directory: string) => Promise<string>
   installDependencies?: (appDirectory: string) => Promise<void>
 }
 
@@ -43,17 +38,8 @@ async function runGit(args: string[], cwd?: string): Promise<string> {
   return stdout.trim()
 }
 
-async function getOmpVersion(): Promise<string> {
-  const { stdout, stderr } = await execFileAsync("omp", ["--version"], {
-    encoding: "utf8",
-    timeout: 5_000,
-  })
-  const version = `${stdout}\n${stderr}`.match(/\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/)?.[1]
-  if (!version) throw new Error("Could not determine the installed OMP version for bmad-ui compatibility checks.")
-  return version
-}
 
-async function cloneRelease(tag: string, directory: string): Promise<string> {
+async function cloneTag(tag: string, directory: string): Promise<string> {
   await runGit([
     "clone",
     "--filter=blob:none",
@@ -98,8 +84,7 @@ async function readManifest(agentDir: string): Promise<BmadUiManifest | undefine
       (parsed as BmadUiManifest).schemaVersion !== UI_MANIFEST_VERSION ||
       (parsed as BmadUiManifest).repository !== BMAD_UI_REPOSITORY ||
       typeof (parsed as BmadUiManifest).tag !== "string" ||
-      typeof (parsed as BmadUiManifest).commit !== "string" ||
-      typeof (parsed as BmadUiManifest).ompCompatibility !== "string"
+      typeof (parsed as BmadUiManifest).commit !== "string"
     ) {
       throw new Error("bmad-ui manifest has an unsupported format")
     }
@@ -157,23 +142,15 @@ async function atomicWriteManifest(agentDir: string, manifest: BmadUiManifest): 
   }
 }
 
-export async function managedBmadUiAppDirectory(
-  agentDir: string,
-  getInstalledOmpVersion: () => Promise<string> = getOmpVersion,
-): Promise<string | undefined> {
+export async function managedBmadUiAppDirectory(agentDir: string): Promise<string | undefined> {
   const manifest = await readManifest(agentDir)
   if (!manifest) return undefined
-  const ompVersion = await getInstalledOmpVersion()
-  if (!isOmpVersionCompatibleWithRange(manifest.ompCompatibility, ompVersion)) {
-    throw new Error(`Installed bmad-ui ${manifest.tag} does not support OMP ${ompVersion}; update it to a compatible tag or remove it.`)
-  }
   await verifyManagedCheckout(agentDir, manifest)
   return validateUiCheckout(path.join(agentDir, UI_DIRECTORY_NAME))
 }
 
 export async function manageBmadUi(
   action: "status" | "tags" | "install" | "update" | "remove",
-  tag: string | undefined,
   agentDir: string,
   dependencies: BmadUiManagerDependencies = {},
 ): Promise<string> {
@@ -199,40 +176,25 @@ export async function manageBmadUi(
     }
   }
 
-  const listReleases = dependencies.listReleases ?? listGitHubReleases
-  const releases = await listReleases(BMAD_UI_REPOSITORY)
-  const ompVersion = await (dependencies.getOmpVersion ?? getOmpVersion)()
-  const compatible = compatibleUiReleases(releases, ompVersion)
-
+  const tags = await (dependencies.listTags ?? listGitHubTags)(BMAD_UI_REPOSITORY)
+  const stable = stableGitHubTags(tags)
+  const latest = stable[0]
   if (action === "status" || action === "tags") {
-    const installedIsCompatible = manifest
-      ? isOmpVersionCompatibleWithRange(manifest.ompCompatibility, ompVersion)
-      : undefined
     const current = manifest
-      ? `Installed: ${manifest.tag} @ ${manifest.commit} (${installedIsCompatible ? "compatible" : `not compatible with OMP ${ompVersion}`}).`
+      ? `Installed: ${manifest.tag} @ ${manifest.commit}.`
       : "bmad-ui is not installed in this profile."
-    const latestStable = latestStableRelease(compatible)
-    const latest = latestStable?.tag ?? "none"
-    const tags = compatible.map(release =>
-      `${release.tag}${release.tag === latestStable?.tag ? " (latest stable)" : ""}`,
+    const available = stable.map(item =>
+      `${item.tag}${item.tag === latest?.tag ? " (latest stable)" : ""}`,
     ).join(", ") || "none"
-    const newestUpstream = latestStableRelease(releases)?.tag
-    const blocked = newestUpstream && !compatible.some(release => release.tag === newestUpstream)
-      ? ` Latest upstream release ${newestUpstream} is not marked OMP-compatible.`
-      : ""
-    return `${current} Latest OMP-compatible stable release: ${latest}. Compatible tags: ${tags}.${blocked} Use /omp:bmad-ui install <tag> or /omp:bmad-ui update <tag>.`
+    return `${current} Latest stable tag: ${latest?.tag ?? "none"} @ ${latest?.commit ?? "unknown"}. Stable tags: ${available}. Use /omp:bmad-ui install or /omp:bmad-ui update.`
   }
 
-  if (!tag) throw new Error(`Usage: /omp:bmad-ui ${action} <tag>`)
-  const compatibleRelease = compatible.find(release => release.tag === tag)
-  if (!compatibleRelease) {
-    throw new Error(`bmad-ui tag ${tag} is not an OMP-compatible release for OMP ${ompVersion}. Run /omp:bmad-ui tags.`)
+  if (!latest) throw new Error("No stable semantic bmad-ui GitHub tag was found.")
+  if (action === "install" && manifest) throw new Error("bmad-ui is already installed; use /omp:bmad-ui update.")
+  if (action === "update" && !manifest) throw new Error("bmad-ui is not installed; use /omp:bmad-ui install.")
+  if (manifest?.tag === latest.tag && manifest.commit === latest.commit) {
+    return `bmad-ui ${latest.tag} is already the latest installed tag.`
   }
-  const ompCompatibility = ompCompatibilityRange(compatibleRelease)
-  if (!ompCompatibility) throw new Error(`bmad-ui tag ${tag} has no valid OMP compatibility range.`)
-  if (action === "install" && manifest) throw new Error("bmad-ui is already installed; use /omp:bmad-ui update <tag>.")
-  if (action === "update" && !manifest) throw new Error("bmad-ui is not installed; use /omp:bmad-ui install <tag>.")
-  if (manifest?.tag === tag) return `bmad-ui ${tag} is already installed.`
 
   const agentRoot = path.resolve(agentDir)
   await mkdir(agentRoot, { recursive: true })
@@ -255,7 +217,10 @@ export async function manageBmadUi(
   let manifestWritten = false
 
   try {
-    const commit = await (dependencies.cloneRelease ?? cloneRelease)(tag, stagedCheckout)
+    const commit = await (dependencies.cloneTag ?? cloneTag)(latest.tag, stagedCheckout)
+    if (commit !== latest.commit) {
+      throw new Error(`Downloaded bmad-ui ${latest.tag} @ ${commit} does not match GitHub tag commit ${latest.commit}.`)
+    }
     const appDirectory = await validateUiCheckout(stagedCheckout)
     await (dependencies.installDependencies ?? installDependencies)(appDirectory)
     const origin = await runGit(["-C", stagedCheckout, "remote", "get-url", "origin"])
@@ -273,12 +238,12 @@ export async function manageBmadUi(
     await atomicWriteManifest(agentRoot, {
       schemaVersion: UI_MANIFEST_VERSION,
       repository: BMAD_UI_REPOSITORY,
-      tag,
+      tag: latest.tag,
       commit,
-      ompCompatibility,
     })
     manifestWritten = true
-    return `Installed bmad-ui ${tag} in the active OMP profile. Run /omp:bmad-ui to start it.`
+    const verb = manifest ? "updated" : "installed"
+    return `bmad-ui ${latest.tag} ${verb} in the active OMP profile. Run /omp:bmad-ui to start it.`
   } catch (error) {
     if (manifestWritten) await rm(path.join(agentRoot, MANIFEST_NAME), { force: true })
     if (checkoutInstalled) await rm(target, { recursive: true, force: true })

@@ -6,10 +6,11 @@ import path from "node:path"
 import { promisify } from "node:util"
 import {
   BMAD_REPOSITORY,
-  isSemverReleaseTag,
-  latestStableRelease,
-  listGitHubReleases,
-  type GitHubRelease,
+  isStableSemverTag,
+  latestStableTag,
+  listGitHubTags,
+  stableGitHubTags,
+  type GitHubTag,
 } from "./release-tags.ts"
 
 const execFileAsync = promisify(execFile)
@@ -80,7 +81,7 @@ type CommandRegistrar = {
   ): void
 }
 export type BmadManagerDependencies = {
-  listReleases?: (repository: string) => Promise<GitHubRelease[]>
+  listTags?: (repository: string) => Promise<GitHubTag[]>
   downloadSource?: (tag: string) => Promise<DownloadedBmadSource>
 }
 
@@ -95,8 +96,8 @@ async function runGit(args: string[], cwd?: string): Promise<string> {
 }
 
 export async function downloadBmadSource(tag: string): Promise<DownloadedBmadSource> {
-  if (!isSemverReleaseTag(tag)) {
-    throw new Error(`Invalid BMAD release tag: ${tag}`)
+  if (!isStableSemverTag(tag)) {
+    throw new Error(`Invalid BMAD stable tag: ${tag}`)
   }
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), "omp-bmad-skills-"))
   const checkout = path.join(tempRoot, "source")
@@ -378,22 +379,19 @@ export async function removeBmadSkills(agentDir: string): Promise<{ removed: str
   return { removed, preserved }
 }
 
-function parseBmadCommand(args: string): { action: string; tag?: string; invalid: boolean } {
+function parseBmadCommand(args: string): { action: string; invalid: boolean } {
   const parts = args.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return { action: "status", invalid: false }
-  return { action: parts[0].toLowerCase(), tag: parts[1], invalid: parts.length > 2 }
+  return { action: parts[0].toLowerCase(), invalid: parts.length > 1 }
 }
 
-function commandReleaseSummary(releases: GitHubRelease[]): string {
-  const versionReleases = releases.filter(release => isSemverReleaseTag(release.tag))
-  const latest = latestStableRelease(versionReleases)
-  const tags = versionReleases.map(release => {
-    const isLatestStable = release.tag === latest?.tag
-    const isPrerelease = release.prerelease || release.tag.includes("-")
-    const annotation = isLatestStable ? " (latest stable)" : isPrerelease ? " (pre-release)" : ""
-    return `${release.tag}${annotation}`
-  }).join(", ")
-  return `Latest stable release: ${latest?.tag ?? "none"}. Release tags: ${tags || "none"}.`
+function commandTagSummary(tags: GitHubTag[]): string {
+  const stable = stableGitHubTags(tags)
+  const latest = stable[0]
+  const available = stable.map(item =>
+    `${item.tag}${item.tag === latest?.tag ? " (latest stable)" : ""}`,
+  ).join(", ")
+  return `Latest stable tag: ${latest?.tag ?? "none"} @ ${latest?.commit ?? "unknown"}. Stable tags: ${available || "none"}.`
 }
 
 export function registerBmadProfileCommands(
@@ -401,25 +399,23 @@ export function registerBmadProfileCommands(
   getAgentDir: () => Promise<string>,
   dependencies: BmadManagerDependencies = {},
 ): void {
-  const listReleases = dependencies.listReleases ?? listGitHubReleases
+  const listTags = dependencies.listTags ?? listGitHubTags
   const downloadSource = dependencies.downloadSource ?? downloadBmadSource
 
   pi.registerCommand("omp:bmad", {
-    description: "Inspect BMAD releases and explicitly install, update, or remove profile skills",
+    description: "Install, update, inspect, or remove BMAD profile skills",
     handler: async (args, context) => {
       if (context.agent.kind !== "main") {
         context.ui.notify("Run /omp:bmad from the main session.", "warning")
         return
       }
 
-      const { action, tag, invalid } = parseBmadCommand(args)
+      const { action, invalid } = parseBmadCommand(args)
       if (
         invalid ||
-        !["status", "tags", "install", "update", "remove"].includes(action) ||
-        ((action === "install" || action === "update") && !tag) ||
-        ((action === "status" || action === "tags" || action === "remove") && tag)
+        !["status", "tags", "install", "update", "remove"].includes(action)
       ) {
-        context.ui.notify("Usage: /omp:bmad [status|tags|install <tag>|update <tag>|remove]", "error")
+        context.ui.notify("Usage: /omp:bmad [status|tags|install|update|remove]", "error")
         return
       }
       try {
@@ -434,39 +430,40 @@ export function registerBmadProfileCommands(
         }
 
         if (action === "status" || action === "tags") {
-          const [releases, installed] = await Promise.all([
-            listReleases(BMAD_REPOSITORY),
+          const [tags, installed] = await Promise.all([
+            listTags(BMAD_REPOSITORY),
             readManifest(agentDir),
           ])
           const current = installed
             ? `Installed: ${installed.sourceTag ?? "legacy tag unknown"} @ ${installed.sourceCommit}.`
             : "BMAD skills are not installed."
-          context.ui.notify(`${current} ${commandReleaseSummary(releases)} Use /omp:bmad install <tag> or /omp:bmad update <tag>.`, "info")
+          context.ui.notify(`${current} ${commandTagSummary(tags)} Use /omp:bmad install or /omp:bmad update.`, "info")
           return
         }
 
         const installed = await readManifest(agentDir)
         if (action === "install" && installed) {
-          throw new Error("BMAD skills are already installed; use /omp:bmad update <tag>.")
+          throw new Error("BMAD skills are already installed; use /omp:bmad update.")
         }
         if (action === "update" && !installed) {
-          throw new Error("BMAD skills are not installed; use /omp:bmad install <tag>.")
+          throw new Error("BMAD skills are not installed; use /omp:bmad install.")
         }
-        if (installed?.sourceTag === tag) {
-          context.ui.notify(`BMAD ${tag} is already installed.`, "info")
+
+        const latest = latestStableTag(await listTags(BMAD_REPOSITORY))
+        if (!latest) throw new Error("No stable semantic BMAD GitHub tag was found.")
+        if (installed?.sourceTag === latest.tag && installed.sourceCommit === latest.commit) {
+          context.ui.notify(`BMAD ${latest.tag} is already the latest installed tag.`, "info")
           return
         }
 
-        const releases = await listReleases(BMAD_REPOSITORY)
-        if (!releases.some(release => release.tag === tag && isSemverReleaseTag(release.tag))) {
-          throw new Error(`BMAD tag ${tag} is not a published GitHub release. Run /omp:bmad tags to see available tags.`)
-        }
-
-        const source = await downloadSource(tag)
+        const source = await downloadSource(latest.tag)
         try {
-          if (source.tag !== tag) throw new Error(`Downloaded BMAD tag ${source.tag} does not match requested tag ${tag}.`)
+          if (source.tag !== latest.tag || source.commit !== latest.commit) {
+            throw new Error(`Downloaded BMAD ${source.tag} @ ${source.commit} does not match GitHub tag ${latest.tag} @ ${latest.commit}.`)
+          }
           await installBmadSkillsFromSource(agentDir, source.root, source.tag, source.commit)
-          context.ui.notify(`BMAD ${tag} installed in the active OMP profile. Restart OMP to load the skills.`, "info")
+          const verb = installed ? "updated" : "installed"
+          context.ui.notify(`BMAD ${latest.tag} ${verb} in the active OMP profile. Restart OMP to load the skills.`, "info")
         } finally {
           await source.cleanup().catch(error => {
             context.ui.notify(`BMAD source cleanup failed: ${error instanceof Error ? error.message : String(error)}`, "warning")

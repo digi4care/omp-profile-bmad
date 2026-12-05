@@ -5,6 +5,7 @@ import process from "node:process";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { getAgentDir } from "@oh-my-pi/pi-utils/dirs";
 import { registerBmadProfileCommands } from "../bmad-skills.ts";
+import { manageBmadUi, managedBmadUiAppDirectory } from "../bmad-ui-manager.ts";
 
 const START_TIMEOUT_MS = 20_000;
 const STOP_TIMEOUT_MS = 2_000;
@@ -133,7 +134,7 @@ async function startUi(cwd: string, agentDir: string): Promise<string> {
     : findUiDirectory(cwd);
   if (!uiLocation) {
     return Promise.reject(
-      new Error("Could not find a bmad-ui checkout. Run /omp:bmad-ui tags, then install an OMP-compatible release, or place a project-local checkout in _bmad-ui/."),
+      new Error("Could not find a bmad-ui checkout. Run /omp:bmad-ui install or place a project-local checkout in _bmad-ui/."),
     );
   }
   const { directory: uiDirectory, projectRoot: uiProjectRoot, stateDir } = uiLocation;
@@ -204,19 +205,21 @@ async function startUi(cwd: string, agentDir: string): Promise<string> {
 
 export default function bmadUiExtension(pi: ExtensionAPI): void {
   pi.registerCommand("omp:bmad-ui", {
-    description: "Start or manage the OMP-compatible bmad-ui release for this profile",
+    description: "Start or manage bmad-ui in this profile",
     handler: async (args, ctx) => {
       if (ctx.agent.kind !== "main") {
         ctx.ui.notify("Run /omp:bmad-ui from the main session.", "warning");
         return;
       }
 
-      const [action, tag, ...extra] = args.trim().split(/\s+/).filter(Boolean);
-      if (!action || action === "start") {
-        if (tag || extra.length) {
-          ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
+      const [action, ...extra] = args.trim().split(/\s+/).filter(Boolean);
+      const usage = "Usage: /omp:bmad-ui [start|restart|status|tags|install|update|remove|stop]";
+      if (!action || action === "start" || action === "restart") {
+        if (extra.length) {
+          ctx.ui.notify(usage, "error");
           return;
         }
+        if (action === "restart") await stopUi();
         try {
           const url = await startUi(ctx.cwd, await getAgentDir());
           ctx.ui.notify(`bmad-ui is running at ${url}`, "info");
@@ -226,12 +229,8 @@ export default function bmadUiExtension(pi: ExtensionAPI): void {
         return;
       }
 
-      if (
-        extra.length ||
-        (["install", "update"].includes(action) && !tag) ||
-        (["status", "tags", "remove", "stop"].includes(action) && tag)
-      ) {
-        ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
+      if (extra.length) {
+        ctx.ui.notify(usage, "error");
         return;
       }
       if (action === "stop") {
@@ -240,7 +239,7 @@ export default function bmadUiExtension(pi: ExtensionAPI): void {
         return;
       }
       if (!["status", "tags", "install", "update", "remove"].includes(action)) {
-        ctx.ui.notify("Usage: /omp:bmad-ui [start|status|tags|install <tag>|update <tag>|remove|stop]", "error");
+        ctx.ui.notify(usage, "error");
         return;
       }
 
@@ -248,7 +247,6 @@ export default function bmadUiExtension(pi: ExtensionAPI): void {
         if (action === "install" || action === "update" || action === "remove") await stopUi();
         const message = await manageBmadUi(
           action as "status" | "tags" | "install" | "update" | "remove",
-          tag,
           await getAgentDir(),
         );
         ctx.ui.notify(message, "info");

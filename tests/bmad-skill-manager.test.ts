@@ -130,7 +130,7 @@ test("refuses to overwrite unmanaged collisions and preserves modified skills on
   expect(await readdir(path.join(agentDir, "skills"))).toEqual(["bmad-agent-dev"])
 })
 
-test("installs the exact BMAD release tag explicitly selected by the user", async () => {
+test("installs the latest stable BMAD GitHub tag when no tag is supplied", async () => {
   const source = await makeSource()
   const agentDir = await makeAgentDir()
   const commands = new Map<string, unknown>()
@@ -141,14 +141,10 @@ test("installs the exact BMAD release tag explicitly selected by the user", asyn
       commands.set(name, command)
     },
   }, async () => agentDir, {
-    listReleases: async () => [{
-      tag: "v7.2.0",
-      name: "v7.2.0",
-      prerelease: false,
-      publishedAt: "",
-      url: "",
-      body: "",
-    }],
+    listTags: async () => [
+      { tag: "v7.1.0", commit: "b".repeat(40) },
+      { tag: "v7.2.0", commit: "a".repeat(40) },
+    ],
     downloadSource: async tag => {
       downloadedTag = tag
       return {
@@ -166,7 +162,7 @@ test("installs the exact BMAD release tag explicitly selected by the user", asyn
       ui: { notify(message: string, level: string): void }
     }): Promise<void>
   }
-  await command.handler("install v7.2.0", {
+  await command.handler("install", {
     agent: { kind: "main" },
     ui: { notify(message) { messages.push(message) } },
   })

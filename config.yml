@@ -1,7 +1,7 @@
 # Profile metadata for the omp-profile installer.
 name: bmad
-version: 2.0.0
+version: 3.0.0
 description: >-
-  Explicit GitHub-tag management for BMAD skills and OMP-compatible bmad-ui
-  releases in the active OMP profile.
+  Latest stable GitHub-tag lifecycle management for BMAD skills and bmad-ui
+  in the active OMP profile, including bmad-ui server controls.
 installable: true

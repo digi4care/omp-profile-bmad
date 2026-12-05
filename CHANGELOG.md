@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.0.0] - 2026-12-05
+
+### Added
+
+- Install and update commands resolve the newest stable SemVer tag from the
+  GitHub Tags API when invoked, then record and verify the tag's commit.
+- bmad-ui server restart support.
+
+### Changed
+
+- `/omp:bmad install` and `update` no longer require a tag argument; both use
+  the newest stable BMAD tag. bmad-ui install/update behave the same way.
+- bmad-ui tag eligibility no longer depends on profile-maintained OMP release
+  markers; compatibility behavior belongs to the bmad-ui project.
+- Status and tags commands report the installed version and latest stable tag.
+
+### Removed
+
+- Release-note compatibility filtering and compatibility-range checks from the
+  profile-managed bmad-ui lifecycle.
+
 ## [2.0.0] - 2026-12-04
 
 ### Added

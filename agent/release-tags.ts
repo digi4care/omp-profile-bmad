@@ -1,20 +1,11 @@
-export type GitHubRelease = {
+export type GitHubTag = {
   tag: string
-  name: string
-  prerelease: boolean
-  publishedAt: string
-  url: string
-  body: string
+  commit: string
 }
 
-type GitHubReleasePayload = {
-  tag_name?: unknown
+type GitHubTagPayload = {
   name?: unknown
-  draft?: unknown
-  prerelease?: unknown
-  published_at?: unknown
-  html_url?: unknown
-  body?: unknown
+  commit?: { sha?: unknown }
 }
 
 type Version = [number, number, number]
@@ -22,23 +13,23 @@ type Version = [number, number, number]
 export const BMAD_REPOSITORY = "bmad-code-org/BMAD-METHOD"
 export const BMAD_UI_REPOSITORY = "digi4care/bmad-ui"
 
-function nextReleasePage(link: string | null, repository: string): string | undefined {
+function nextTagPage(link: string | null, repository: string): string | undefined {
   const next = link?.split(",")
     .map(entry => entry.match(/<([^>]+)>;\s*rel="next"/)?.[1])
     .find(Boolean)
   if (!next) return undefined
 
   const url = new URL(next)
-  if (url.origin !== "https://api.github.com" || url.pathname !== `/repos/${repository}/releases`) {
-    throw new Error("GitHub returned an unexpected release pagination URL.")
+  if (url.origin !== "https://api.github.com" || url.pathname !== `/repos/${repository}/tags`) {
+    throw new Error("GitHub returned an unexpected tag pagination URL.")
   }
   return url.href
 }
 
-export async function listGitHubReleases(
+export async function listGitHubTags(
   repository: string,
   fetcher: typeof fetch = fetch,
-): Promise<GitHubRelease[]> {
+): Promise<GitHubTag[]> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new Error(`Invalid GitHub repository: ${repository}`)
   }
@@ -48,40 +39,29 @@ export async function listGitHubReleases(
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "omp-bmad-profile",
   }
-  const releases: GitHubRelease[] = []
-  let url: string | undefined = `https://api.github.com/repos/${repository}/releases?per_page=100`
+  const tags: GitHubTag[] = []
+  let url: string | undefined = `https://api.github.com/repos/${repository}/tags?per_page=100`
   for (let page = 0; url; page += 1) {
-    if (page >= 20) throw new Error(`GitHub returned too many release pages for ${repository}.`)
+    if (page >= 20) throw new Error(`GitHub returned too many tag pages for ${repository}.`)
     const response = await fetcher(url, { headers, signal: AbortSignal.timeout(10_000) })
     if (!response.ok) {
-      throw new Error(`GitHub release lookup for ${repository} failed (${response.status} ${response.statusText}).`)
+      throw new Error(`GitHub tag lookup for ${repository} failed (${response.status} ${response.statusText}).`)
     }
 
     const payload: unknown = await response.json()
-    if (!Array.isArray(payload)) throw new Error(`GitHub returned an invalid release list for ${repository}.`)
-    for (const release of payload as GitHubReleasePayload[]) {
-      if (release.draft !== false || typeof release.tag_name !== "string") continue
-      releases.push({
-        tag: release.tag_name,
-        name: typeof release.name === "string" && release.name.trim() ? release.name : release.tag_name,
-        prerelease: release.prerelease === true,
-        publishedAt: typeof release.published_at === "string" ? release.published_at : "",
-        url: typeof release.html_url === "string" ? release.html_url : "",
-        body: typeof release.body === "string" ? release.body : "",
-      })
+    if (!Array.isArray(payload)) throw new Error(`GitHub returned an invalid tag list for ${repository}.`)
+    for (const tag of payload as GitHubTagPayload[]) {
+      if (typeof tag.name !== "string" || typeof tag.commit?.sha !== "string") continue
+      tags.push({ tag: tag.name, commit: tag.commit.sha })
     }
-    url = nextReleasePage(response.headers.get("link"), repository)
+    url = nextTagPage(response.headers.get("link"), repository)
   }
-  return releases
+  return tags
 }
 
 function parseVersion(value: string): Version | undefined {
   const match = value.trim().match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/)
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined
-}
-
-export function isSemverReleaseTag(tag: string): boolean {
-  return parseVersion(tag) !== undefined
 }
 
 function compareVersions(left: Version, right: Version): number {
@@ -91,34 +71,16 @@ function compareVersions(left: Version, right: Version): number {
   return 0
 }
 
-export function latestStableRelease(releases: GitHubRelease[]): GitHubRelease | undefined {
-  return releases
-    .filter(release => !release.prerelease && !release.tag.includes("-") && parseVersion(release.tag))
-    .sort((left, right) => compareVersions(parseVersion(right.tag)!, parseVersion(left.tag)!))[0]
+export function isStableSemverTag(tag: string): boolean {
+  return !tag.includes("-") && parseVersion(tag) !== undefined
 }
 
-export function ompCompatibilityRange(release: GitHubRelease): string | undefined {
-  if (release.prerelease || release.tag.includes("-")) return undefined
-  return release.body.match(/^OMP-Compatible:\s*(>=\d+\.\d+\.\d+\s+<\d+\.\d+\.\d+)\s*$/im)?.[1]
+export function stableGitHubTags(tags: GitHubTag[]): GitHubTag[] {
+  return tags
+    .filter(item => isStableSemverTag(item.tag))
+    .sort((left, right) => compareVersions(parseVersion(right.tag)!, parseVersion(left.tag)!))
 }
 
-export function isOmpVersionCompatibleWithRange(range: string, ompVersion: string): boolean {
-  const operators = range.trim().split(/\s+/)
-  if (operators.length !== 2) return false
-  const [minimum, maximum] = operators
-  if (!minimum.startsWith(">=") || !maximum.startsWith("<")) return false
-  const supportedFrom = parseVersion(minimum.slice(2))
-  const supportedUntil = parseVersion(maximum.slice(1))
-  const current = parseVersion(ompVersion)
-  if (!supportedFrom || !supportedUntil || !current) return false
-  return compareVersions(current, supportedFrom) >= 0 && compareVersions(current, supportedUntil) < 0
-}
-
-export function isOmpCompatibleUiRelease(release: GitHubRelease, ompVersion: string): boolean {
-  const range = ompCompatibilityRange(release)
-  return range !== undefined && isOmpVersionCompatibleWithRange(range, ompVersion)
-}
-
-export function compatibleUiReleases(releases: GitHubRelease[], ompVersion: string): GitHubRelease[] {
-  return releases.filter(release => parseVersion(release.tag) && isOmpCompatibleUiRelease(release, ompVersion))
+export function latestStableTag(tags: GitHubTag[]): GitHubTag | undefined {
+  return stableGitHubTags(tags)[0]
 }
