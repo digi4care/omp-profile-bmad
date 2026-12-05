@@ -14,7 +14,7 @@ This lifecycle follow-up is Bead `bmad-78x` in this profile repository. Keep the
 
 | Repository | Root/package | Responsibility |
 |---|---|---|
-| Profile | This directory; source package version 3.0.0 | OMP profile manifest, latest-stable-tag BMAD skill manager, and profile-scoped bmad-ui lifecycle manager/launcher. |
+| Profile | This directory; source package version 3.0.1 | OMP profile manifest, latest-stable-tag BMAD skill manager, and profile-scoped bmad-ui lifecycle manager/launcher. |
 | bmad-ui | Separate Git checkout at `_bmad-ui/`; app package at `_bmad-ui/_bmad-ui/` | Dashboard and app runtime, including OMP RPC integration. The profile reads tags from `digi4care/bmad-ui`; it does not edit or commit this checkout. |
 
 Earlier local snapshots are documented in [`implementation-trace.md`](implementation-trace.md): profile snapshot `97cfe366b57da271c1990d12f47315c326c43e03`, trace docs `c8483e141fd12541f3e0037c26036d2382204547`, and bmad-ui OMP RPC snapshot `69ed5437cf70adb4bc3606b749f2c5bc55b76d73`. These hashes are historical, not assertions about current branch heads. The profile `.gitignore` excludes `_bmad-ui/`; keep commits in the correct Git root. Previous Beads history for the earlier traceability work is retrospective and is described in the implementation trace.
@@ -46,9 +46,10 @@ The app requires Node.js 24+ and pnpm 10+. Its focused type/runtime checks are d
 
 ## Evidence and known gaps
 
-- Latest tags observed during this work: BMAD `v7.2.0`; bmad-ui `v0.2.1`. These are live GitHub values and can change.
-- Profile lifecycle checks: 17 tests passed, 56 expectations across release-tag, BMAD skill, extension, and bmad-ui manager tests. The extension test exercised an isolated start/restart/stop server process cycle.
-- `omp-profile update --install-id bmad --source . --version 3.0.0 --config-merge --config-precedence profile --dry-run` passed; it previewed the correct install ID and target profile. No live profile install/update was performed.
+- Live tags observed during this work: BMAD `v7.2.0`; bmad-ui `v0.2.1`. These values can change.
+- Focused lifecycle tests: 18 passed, 58 expectations across release-tag, BMAD skill, extension, and bmad-ui manager tests; includes numeric repository-ID pagination.
+- Package validation: `omp-profile list --source .` reported version 3.0.1; `omp-profile install --profile bmad --source . --dry-run --agent-dir <temporary>` preview passed.
+- Full BMAD profile lifecycle E2E ran in a disposable HOME/profile: status, latest install, duplicate-install refusal, idempotent update, remove, previous stable install, update `v7.1.0` → `v7.2.0`, and final remove passed. The live API returned 173 tags across two API paths. Temporary state was removed; the installed profile was untouched.
 - Prior bmad-ui app checks (2026-12-04): type check passed; six focused workflow/RPC tests passed. These checks predate the current profile lifecycle changes.
 - A prior browser/model smoke returned output and wrote an artifact in a disposable project, but BMAD project bootstrap did not complete. There is no verified end-to-end run against a configured `_bmad/` project.
 - The route scanner did not recognize the dynamically attached API routes, so its endpoint sign-in check was not run. This is not a security review. The launcher binds to loopback; do not expose the dev server to a network.
@@ -57,7 +58,7 @@ The app requires Node.js 24+ and pnpm 10+. Its focused type/runtime checks are d
 
 The active lifecycle implementation task is Bead `bmad-78x` in this profile repository. The earlier profile release-manager planning bead `bmad-l4a` predates the latest-stable-tag decision. Beads track work; they do not authorize a Git commit. Keep Beads in this profile repo and do not mix it with the bmad-ui checkout's Git history.
 
-The source package is version 3.0.0. The previously confirmed installed profile was version 1.0.0; updating the installed profile is a separate action and is not implied by changing this source package.
+The source package is version 3.0.1. The previously confirmed installed profile was version 1.0.0; this source change did not install or update it.
 
 ## Start here in a future session
 

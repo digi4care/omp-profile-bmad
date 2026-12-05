@@ -6,7 +6,7 @@ This document describes the current checked-in profile lifecycle, repository bou
 
 | Part | Location | Responsibility |
 |---|---|---|
-| OMP profile package | This repository root; source version 3.0.0 | Registers lifecycle commands, installs the latest stable BMAD skill tag on request, and manages the profile-owned bmad-ui checkout and server. |
+| OMP profile package | This repository root; source version 3.0.1 | Registers lifecycle commands, installs the latest stable BMAD skill tag on request, and manages the profile-owned bmad-ui checkout and server. |
 | bmad-ui checkout | `_bmad-ui/`; app package `_bmad-ui/_bmad-ui/` | Separate Git root for the dashboard and app runtime, including OMP RPC integration. The profile reads tags from `digi4care/bmad-ui`; it does not edit app files. |
 | Project BMAD state | Project `_bmad/` and `_bmad-output/` | User project data. Profile install does not create or update it. |
 
@@ -83,9 +83,9 @@ The project root and UI state directory are separate: session logs do not belong
 
 ## Verification and limits
 
-- `bun test tests/release-tags.test.ts tests/bmad-skill-manager.test.ts tests/bmad-profile-extension.test.ts tests/bmad-ui-manager.test.ts`: 17 passed, 56 expectations across four focused files. Covers tag sorting/pagination, BMAD/UI latest-tag lifecycle, ownership safeguards, and an isolated start/restart/stop process cycle.
-- `omp-profile update --install-id bmad --source . --version 3.0.0 --config-merge --config-precedence profile --dry-run`: preview passed for `/home/digi4care/.omp/profiles/bmad/agent`; no live profile files changed.
-- No live BMAD or bmad-ui installation/update was run.
+- `bun test tests/release-tags.test.ts tests/bmad-skill-manager.test.ts tests/bmad-profile-extension.test.ts tests/bmad-ui-manager.test.ts`: 18 passed, 58 expectations across four focused files. Includes numeric GitHub repository-ID pagination.
+- `omp-profile list --source .` reported package 3.0.1; `omp-profile install --profile bmad --source . --dry-run --agent-dir <temporary>` previewed the payload and extension registration.
+- Full BMAD profile lifecycle E2E used the installed package in a disposable HOME/profile. Live GitHub returned 173 tags across two API paths; status, latest install, duplicate-install refusal, idempotent update, remove, previous stable install, update `v7.1.0` → `v7.2.0`, and final remove all passed. Temporary state was cleaned and the installed profile was untouched.
 
 Prior bmad-ui app validation (2026-12-04): type check passed; six focused workflow/RPC tests passed. A prior browser/model smoke returned output and wrote an artifact in a disposable project, but BMAD project bootstrap did not complete; no configured `_bmad/` end-to-end run is claimed. The route scanner did not recognize dynamically attached HTTP routes, so its endpoint sign-in check was not run; this is not a security review. The launcher binds to loopback; do not expose the dev server to a network.
 

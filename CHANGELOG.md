@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1] - 2026-12-05
+
+### Fixed
+
+- Follow GitHub tag pagination links that use numeric repository IDs, restoring
+  latest-tag discovery for repositories with large tag histories.
+
 ## [3.0.0] - 2026-12-05
 
 ### Added

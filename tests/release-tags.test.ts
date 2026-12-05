@@ -61,3 +61,27 @@ test("follows GitHub tag pagination links", async () => {
   expect(requestedUrls).toHaveLength(2)
   expect(tags.map(item => item.tag)).toEqual(["v2.0.0", "v1.0.0"])
 })
+
+test("follows GitHub numeric-repository pagination links", async () => {
+  const requestedUrls: string[] = []
+  const fetcher: typeof fetch = async input => {
+    requestedUrls.push(String(input))
+    const firstPage = requestedUrls.length === 1
+    return new Response(JSON.stringify([
+      { name: firstPage ? "v2.0.0" : "v1.0.0", commit: { sha: firstPage ? "new" : "old" } },
+    ]), {
+      status: 200,
+      headers: firstPage
+        ? { link: '<https://api.github.com/repositories/965615190/tags?per_page=100&page=2>; rel="next"' }
+        : {},
+    })
+  }
+
+  const tags = await listGitHubTags("bmad-code-org/BMAD-METHOD", fetcher)
+
+  expect(requestedUrls).toEqual([
+    "https://api.github.com/repos/bmad-code-org/BMAD-METHOD/tags?per_page=100",
+    "https://api.github.com/repositories/965615190/tags?per_page=100&page=2",
+  ])
+  expect(tags.map(item => item.tag)).toEqual(["v2.0.0", "v1.0.0"])
+})

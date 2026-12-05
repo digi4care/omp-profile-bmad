@@ -20,7 +20,10 @@ function nextTagPage(link: string | null, repository: string): string | undefine
   if (!next) return undefined
 
   const url = new URL(next)
-  if (url.origin !== "https://api.github.com" || url.pathname !== `/repos/${repository}/tags`) {
+  const isTagsPath =
+    url.pathname === `/repos/${repository}/tags` ||
+    /^\/repositories\/\d+\/tags$/.test(url.pathname)
+  if (url.origin !== "https://api.github.com" || !isTagsPath) {
     throw new Error("GitHub returned an unexpected tag pagination URL.")
   }
   return url.href
