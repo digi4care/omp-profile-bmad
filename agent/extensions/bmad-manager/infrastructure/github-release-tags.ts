@@ -10,9 +10,6 @@ type GitHubTagPayload = {
 
 type Version = [number, number, number]
 
-export const BMAD_REPOSITORY = "bmad-code-org/BMAD-METHOD"
-export const BMAD_UI_REPOSITORY = "digi4care/bmad-ui"
-
 function nextTagPage(link: string | null, repository: string): string | undefined {
   const next = link?.split(",")
     .map(entry => entry.match(/<([^>]+)>;\s*rel="next"/)?.[1])

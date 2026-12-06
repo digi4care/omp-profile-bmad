@@ -4,7 +4,7 @@ import {
   listGitHubTags,
   stableGitHubTags,
   type GitHubTag,
-} from "../agent/release-tags.ts"
+} from "../agent/extensions/bmad-manager/infrastructure/github-release-tags.ts"
 
 const tag = (name: string, commit = "abc123"): GitHubTag => ({ tag: name, commit })
 

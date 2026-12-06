@@ -1,5 +1,35 @@
 # Changelog
 
+## [4.0.0] - 2026-12-06
+
+### Changed
+
+- Route BMAD runtime-module lifecycle through one extension and the upstream
+  headless installer for the Pi target.
+
+### Removed
+
+- Remove profile-managed scaffold and bmad-ui commands; bmad-ui remains a
+  separate project and installation.
+
+## [3.1.0] - 2026-12-06
+
+### Added
+
+- Dynamic BMAD module selection through the official `bmad-method` installer,
+  with staged promotion and shared skill ownership tracking.
+- A separate `/omp:bmad-template` lifecycle for profile-local module scaffolds.
+
+### Changed
+
+- Split BMAD, bmad-ui, and shared release-tag code into focused `agent/`
+  directories and register both profile extensions.
+
+### Removed
+
+- The bundled allowlist of BMAD skill names; installer output determines the
+  skills managed for each selected module.
+
 ## [3.0.1] - 2026-12-05
 
 ### Fixed
