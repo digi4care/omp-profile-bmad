@@ -6,18 +6,20 @@ does not bundle skills or maintain a skill-name allowlist.
 
 ## Intended use
 
-`/omp:bmad` reports installed modules and stable tags, then explicitly installs,
-updates, or removes selected modules. Selectors may be upstream module codes or
-GitHub repository paths accepted by the official installer:
+`/omp:bmad help` explains what each action does and how module sources are
+handled. `/omp:bmad modules` shows descriptions and selectors for known current
+modules. That list is informational, not an allowlist; custom sources accepted
+by the official installer remain selectable.
 
 ```text
+/omp:bmad help
+/omp:bmad modules
 /omp:bmad
 /omp:bmad tags method,creative
 /omp:bmad install method,creative,toolsmith
-/omp:bmad install bmad-code-org/bmad-builder
-/omp:bmad install bmad-code-org/bmad-method-test-architecture-enterprise
+/omp:bmad install bmad-code-org/bmad-method-test-architecture-enterprise/skills
 /omp:bmad install bmad-code-org/bmad-module-game-dev-studio
-/omp:bmad install bmad-code-org/bmad-module-creative-intelligence-suite
+/omp:bmad install owner/repo/path
 /omp:bmad update method
 /omp:bmad remove creative
 ```
@@ -60,10 +62,14 @@ omp-profile install --profile "$PROFILE_SLUG" \
 
 - **Runtime prerequisites.** Git, Node.js 22+, npm/npx, and network access are
   required to install or update modules through the official installer.
+  GitHub CLI (`gh`) authentication is used as a fallback if the anonymous API
+  rate-limits stable-tag lookup.
 - **Module lifecycle.** `/omp:bmad` status/tags are read-only. Install/update
-  resolve stable tags when invoked. Remove deletes only unchanged manager-owned
-  skills no installed module still owns; unmanaged collisions and modified
-  skills are preserved. Restart OMP after skill changes.
+  resolve stable tags when invoked. On an unmanaged skill collision they abort
+  before writes, list all conflicting `skills/<name>` directories, and explain
+  how to back them up or use a clean profile. Modified and unmanaged skills are
+  preserved; `remove` acts immediately and deletes only unchanged manager-owned
+  skills no remaining module owns. Restart OMP after skill changes.
 - **No project scaffolding.** Installing this profile does not create project
   `_bmad/` state. BMAD's project setup remains a separate, project-local action.
 - **No automatic updates.** The profile neither polls nor updates upstream

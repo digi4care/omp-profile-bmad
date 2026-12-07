@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.0.2] - 2026-12-06
+
+### Fixed
+
+- Report every unmanaged profile-skill conflict before making changes and give
+  backup/move guidance while leaving existing skill directories untouched.
+- Pin official-installer selectors to resolved stable tags, including custom sources.
+- Use authenticated GitHub CLI lookup when the anonymous GitHub API is rate-limited.
+- Pin Core Tools to the profile tag and report install progress before staging.
+
+## [4.0.1] - 2026-12-06
+
+### Added
+
+- Add `/omp:bmad help` to explain module selection, profile scope, lifecycle
+  effects, preservation behavior, and runtime prerequisites.
+- Add `/omp:bmad modules` with current module descriptions and selectors; the
+  informational catalog does not restrict custom sources.
+
 ## [4.0.0] - 2026-12-06
 
 ### Changed

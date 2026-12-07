@@ -1,8 +1,11 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
+import { BMAD_REPOSITORY } from "../domain/module-source.ts"
 import type { BmadModuleSource } from "../domain/module-source.ts"
+import type { GitHubTag } from "./github-release-tags.ts"
 
 const execFileAsync = promisify(execFile)
+const CORE_TOOLS_SELECTOR = `${BMAD_REPOSITORY}/skills/core-tools`
 const INSTALLER_TIMEOUT_MS = 300_000
 
 type RunNpxOptions = {
@@ -19,11 +22,19 @@ export class OfficialBmadInstaller {
     private readonly runNpx: RunNpx = (args, options) => execFileAsync("npx", args, options),
   ) {}
 
-  async install(directory: string, sources: BmadModuleSource[]): Promise<void> {
+  async install(
+    directory: string,
+    sources: BmadModuleSource[],
+    moduleTags: GitHubTag[],
+    coreTag: GitHubTag,
+  ): Promise<void> {
     const nodeMajor = Number(process.versions.node.split(".")[0])
     if (nodeMajor < 22) throw new Error("The official bmad-method installer requires Node.js 22 or newer.")
 
-    const modules = sources.map(source => source.installerSelector).join(",")
+    const modules = [
+      ...sources.map((source, index) => `${source.installerSelector}#${moduleTags[index].tag}`),
+      `${CORE_TOOLS_SELECTOR}#${coreTag.tag}`,
+    ].join(",")
     try {
       await this.runNpx([
         "--yes",

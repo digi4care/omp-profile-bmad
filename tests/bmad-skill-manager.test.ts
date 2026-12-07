@@ -80,13 +80,17 @@ function fakeDependencies(getLatest: () => string = () => "v2.0.0"): BmadModuleM
   }
 }
 
-async function commandFor(agentDir: string, dependencies: BmadModuleManagerDependencies = fakeDependencies()) {
+async function commandFor(
+  agentDir: string,
+  dependencies: BmadModuleManagerDependencies = fakeDependencies(),
+  manager: BmadModuleManager = new BmadModuleManager(dependencies),
+) {
   const commands = new Map<string, { handler(args: string, context: never): Promise<void> }>()
   registerBmadCommand({
     registerCommand(name, command) {
       commands.set(name, command)
     },
-  }, async () => agentDir, new BmadModuleManager(dependencies))
+  }, async () => agentDir, manager)
   const command = commands.get("omp:bmad")
   if (!command) throw new Error("BMAD command was not registered")
   const messages: { message: string; level: string }[] = []
@@ -116,6 +120,32 @@ test("installs skills discovered by the official installer into the active profi
   expect(Object.values(manifest.modules).map((module: { selector: string }) => module.selector)).toEqual(["method"])
   expect(existsSync(path.join(agentDir, ".agents"))).toBe(false)
   expect((await readdir(agentDir)).filter(name => name.startsWith(".bmad-skills-stage-"))).toEqual([])
+})
+
+test("announces module work before waiting on the installer", async () => {
+  const agentDir = await makeAgentDir()
+  const { promise: started, resolve: signalStarted } = Promise.withResolvers<void>()
+  const { promise: installResult, resolve: finishInstall } =
+    Promise.withResolvers<{ installed: string[]; updated: string[] }>()
+  const manager = {
+    install: async () => {
+      signalStarted()
+      return installResult
+    },
+  } as unknown as BmadModuleManager
+  const { invoke, messages } = await commandFor(agentDir, fakeDependencies(), manager)
+
+  const pending = invoke("install creative")
+  await started
+
+  expect(messages).toHaveLength(1)
+  expect(messages[0]?.level).toBe("info")
+  expect(messages[0]?.message).toContain("Installing BMAD modules (creative)")
+  expect(messages[0]?.message).toContain("staging the official installer")
+
+  finishInstall({ installed: ["creative"], updated: [] })
+  await pending
+  expect(messages[1]?.message).toContain("installed in the active OMP profile")
 })
 
 test("accepts arbitrary GitHub module paths and installs modules independently", async () => {
@@ -192,18 +222,27 @@ test("preserves an identical unmanaged skill as borrowed content", async () => {
   expect(await readFile(path.join(userSkill, "SKILL.md"), "utf8")).toContain("Source v2.0.0")
 })
 
-test("rejects a differing unmanaged collision before writing any module files", async () => {
+test("reports all unmanaged collisions before writing any module files", async () => {
   const agentDir = await makeAgentDir()
-  const collision = path.join(agentDir, "skills", "skill-method")
-  await mkdir(collision, { recursive: true })
-  await writeFile(path.join(collision, "SKILL.md"), "user-owned content\n")
+  const collisions = ["shared-core-skill", "skill-method"]
+  for (const name of collisions) {
+    const collision = path.join(agentDir, "skills", name)
+    await mkdir(collision, { recursive: true })
+    await writeFile(path.join(collision, "SKILL.md"), `user-owned ${name}\n`)
+  }
   const { invoke, messages } = await commandFor(agentDir)
 
   await invoke("install method")
 
-  expect(messages.at(-1)?.message).toContain("Refusing to overwrite an unmanaged profile skill: skill-method")
-  expect(await readFile(path.join(collision, "SKILL.md"), "utf8")).toBe("user-owned content\n")
-  expect(existsSync(path.join(agentDir, "skills", "shared-core-skill"))).toBe(false)
+  const message = messages.at(-1)?.message ?? ""
+  expect(message.toLowerCase()).toContain("unmanaged profile skill")
+  expect(message).toContain("Move or back up")
+  expect(message).toContain("clean OMP profile")
+  for (const name of collisions) {
+    expect(message).toContain(`skills/${name}`)
+    expect(await readFile(path.join(agentDir, "skills", name, "SKILL.md"), "utf8"))
+      .toBe(`user-owned ${name}\n`)
+  }
   expect(existsSync(path.join(agentDir, ".bmad-skills-manifest.json"))).toBe(false)
   expect((await readdir(agentDir)).filter(name => name.startsWith(".bmad-skills-stage-"))).toEqual([])
 })
@@ -262,4 +301,39 @@ test("rejects malformed or unsupported module sources before invoking the instal
   expect(invoked).toBe(false)
   expect(messages.at(-1)?.level).toBe("error")
   expect(messages.at(-1)?.message).toContain("Use a BMAD module code or GitHub source")
+})
+test("explains the BMAD module manager behavior", async () => {
+  const agentDir = await makeAgentDir()
+  const { invoke, messages } = await commandFor(agentDir)
+
+  await invoke("help")
+
+  const message = messages.at(-1)?.message ?? ""
+  expect(messages.at(-1)?.level).toBe("info")
+  expect(message).toContain("active OMP profile")
+  expect(message).toContain("temporary staging")
+  expect(message.toLowerCase()).toContain("unmanaged")
+  expect(message).toContain("owner/repo[/path]")
+  expect(message.toLowerCase()).toContain("restart omp")
+  expect(message).toContain("remove")
+})
+test("lists current BMAD modules without imposing a selector allowlist", async () => {
+  const agentDir = await makeAgentDir()
+  const { invoke, messages } = await commandFor(agentDir)
+
+  await invoke("modules")
+
+  const message = messages.at(-1)?.message ?? ""
+  expect(messages.at(-1)?.level).toBe("info")
+  expect(message).toContain("Core Tools")
+  expect(message).toContain("method")
+  expect(message).toContain("Toolsmith")
+  expect(message).toContain("Founder")
+  expect(message).toContain("Creative")
+  expect(message).toContain("Test Architect (TEA)")
+  expect(message).toContain("bmad-code-org/bmad-method-test-architecture-enterprise/skills")
+  expect(message).toContain("/omp:bmad install creative bmad-code-org/bmad-method-test-architecture-enterprise/skills")
+  expect(message).toContain("Game Dev Studio (GDS)")
+  expect(message).toContain("v6.12")
+  expect(message.toLowerCase()).toContain("not an allowlist")
 })

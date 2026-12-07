@@ -1,6 +1,6 @@
 # Profile metadata for the omp-profile installer.
 name: bmad
-version: 4.0.0
+version: 4.0.2
 description: >-
   Profile-scoped lifecycle management for dynamic BMAD runtime modules.
 installable: true

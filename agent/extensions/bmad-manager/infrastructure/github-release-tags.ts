@@ -1,3 +1,9 @@
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
+
+const execFileAsync = promisify(execFile)
+const GH_API_TIMEOUT_MS = 15_000
+const GH_API_MAX_BUFFER = 8 * 1024 * 1024
 export type GitHubTag = {
   tag: string
   commit: string
@@ -25,10 +31,34 @@ function nextTagPage(link: string | null, repository: string): string | undefine
   }
   return url.href
 }
+type AuthenticatedTagLookup = (repository: string) => Promise<GitHubTag[]>
+
+async function listAuthenticatedGitHubTags(repository: string): Promise<GitHubTag[]> {
+  const { stdout } = await execFileAsync(
+    "gh",
+    ["api", "--paginate", "--slurp", `repos/${repository}/tags?per_page=100`],
+    { encoding: "utf8", maxBuffer: GH_API_MAX_BUFFER, timeout: GH_API_TIMEOUT_MS },
+  )
+  const payload: unknown = JSON.parse(stdout)
+  if (!Array.isArray(payload) || payload.some(page => !Array.isArray(page))) {
+    throw new Error(`GitHub CLI returned an invalid tag list for ${repository}.`)
+  }
+
+  const tags: GitHubTag[] = []
+  for (const page of payload as GitHubTagPayload[][]) {
+    for (const tag of page) {
+      if (typeof tag.name === "string" && typeof tag.commit?.sha === "string") {
+        tags.push({ tag: tag.name, commit: tag.commit.sha })
+      }
+    }
+  }
+  return tags
+}
 
 export async function listGitHubTags(
   repository: string,
   fetcher: typeof fetch = fetch,
+  authenticatedLookup: AuthenticatedTagLookup = listAuthenticatedGitHubTags,
 ): Promise<GitHubTag[]> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new Error(`Invalid GitHub repository: ${repository}`)
@@ -45,6 +75,16 @@ export async function listGitHubTags(
     if (page >= 20) throw new Error(`GitHub returned too many tag pages for ${repository}.`)
     const response = await fetcher(url, { headers, signal: AbortSignal.timeout(10_000) })
     if (!response.ok) {
+      if (response.status === 403) {
+        try {
+          return await authenticatedLookup(repository)
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          throw new Error(
+            `GitHub tag lookup for ${repository} failed (403 rate limit); authenticated gh fallback failed: ${detail}`,
+          )
+        }
+      }
       throw new Error(`GitHub tag lookup for ${repository} failed (${response.status} ${response.statusText}).`)
     }
 

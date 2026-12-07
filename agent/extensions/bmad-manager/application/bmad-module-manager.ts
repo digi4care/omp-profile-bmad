@@ -411,6 +411,7 @@ async function commitModuleStages(
   }
 
   const replacements = new Set<string>()
+  const unmanagedCollisions: string[] = []
   for (const [name, value] of incoming) {
     const target = path.join(skillsRoot, name)
     const previousEntry = next.entries[name]
@@ -424,7 +425,8 @@ async function commitModuleStages(
       }
       if (!wasEntry) {
         if (targetHash !== value.skill.sha256) {
-          throw new Error(`Refusing to overwrite an unmanaged profile skill: ${name}`)
+          unmanagedCollisions.push(name)
+          continue
         }
         owned = false
       } else if (targetHash !== value.skill.sha256) {
@@ -444,6 +446,14 @@ async function commitModuleStages(
       owned,
       kind: value.skill.kind,
     }
+  }
+  if (unmanagedCollisions.length > 0) {
+    const conflicts = unmanagedCollisions.sort().map(name => `  - ${path.join(PROFILE_SKILLS_DIR, name)}`)
+    throw new Error([
+      "BMAD install/update blocked by unmanaged profile skill collisions:",
+      ...conflicts,
+      `The existing files were left untouched. Move or back up each listed directory outside ${skillsRoot} and retry, or use a clean OMP profile.`,
+    ].join("\n"))
   }
 
   const stageRoot = await mkdtemp(path.join(root, STAGE_PREFIX))
@@ -514,7 +524,8 @@ async function installBmadModules(
   const listTags = dependencies.listTags ?? listGitHubTags
   const officialInstaller = new OfficialBmadInstaller()
   const runInstaller: NonNullable<BmadModuleManagerDependencies["runInstaller"]> =
-    dependencies.runInstaller ?? ((directory, sources) => officialInstaller.install(directory, sources))
+    dependencies.runInstaller ??
+      ((directory, sources, moduleTags, coreTag) => officialInstaller.install(directory, sources, moduleTags, coreTag))
   const tagLookups = new Map<string, Promise<GitHubTag>>()
   const newest = (repository: string): Promise<GitHubTag> => {
     let lookup = tagLookups.get(repository)

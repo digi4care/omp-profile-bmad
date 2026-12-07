@@ -41,6 +41,33 @@ test("fetches tag names and commit SHAs from GitHub", async () => {
   ])
 })
 
+test("uses authenticated GitHub tags when the public API is rate-limited", async () => {
+  let authenticatedRepository = ""
+  const fetcher: typeof fetch = async () => new Response("rate limit exceeded", {
+    status: 403,
+    statusText: "Forbidden",
+  })
+
+  const tags = await listGitHubTags("owner/repo", fetcher, async repository => {
+    authenticatedRepository = repository
+    return [tag("v1.2.0", "authenticated-commit")]
+  })
+
+  expect(authenticatedRepository).toBe("owner/repo")
+  expect(tags).toEqual([tag("v1.2.0", "authenticated-commit")])
+})
+
+test("explains how to resolve a rate limit when gh authentication is unavailable", async () => {
+  const fetcher: typeof fetch = async () => new Response("rate limit exceeded", {
+    status: 403,
+    statusText: "Forbidden",
+  })
+
+  await expect(listGitHubTags("owner/repo", fetcher, async () => {
+    throw new Error("gh is not authenticated")
+  })).rejects.toThrow("authenticated gh fallback failed: gh is not authenticated")
+})
+
 test("follows GitHub tag pagination links", async () => {
   const requestedUrls: string[] = []
   const fetcher: typeof fetch = async input => {
