@@ -1,28 +1,38 @@
 # BMAD Profile
 
-This OMP profile manages BMAD runtime modules in the active profile. Module
-installation is delegated to the upstream `bmad-method` installer; the profile
-does not bundle skills or maintain a skill-name allowlist.
+This profile exists so you can work through the BMad Method in ordinary OMP conversation without memorizing which role, skill, command, or tool to invoke. It makes the current BMad route the governing method and uses OMP capabilities only when that route calls for them.
 
 ## Intended use
 
-`/omp:bmad help` explains what each action does and how module sources are
-handled. `/omp:bmad modules` shows descriptions and selectors for known current
-modules. That list is informational, not an allowlist; custom sources accepted
-by the official installer remain selectable.
+Describe your goal naturally. When the installed BMad Core Tools are present, the main OMP agent consults the current BMad router and relevant installed skills, checks project-local `_bmad/` state when available, and proceeds on the smallest suitable route. You do not need to name or invoke a skill or slash command. The route is explained only when it helps you decide or act.
 
-Substantive work in the active profile is governed by the BMad Method. The
-profile's sticky `agent/RULES.md` directs the agent to inspect relevant
-project-local BMAD context and recorded decisions, route through the current
-installed BMad router, specialist, or workflow, choose a right-sized path, and
-preserve required artifacts and approval gates. Other skills and tools may
-support that route but do not replace it. This is prompt policy, not a
-technical hard gate.
+`/omp:bmad` is an administration command for BMAD runtime modules in this OMP profile. It does not start project workflows or create project `_bmad/` state. The profile neither bundles the upstream skills nor keeps a static skill-name allowlist.
 
-`/omp:bmad` manages BMAD runtime modules in the active OMP profile; it is not
-the project-work router and does not create project `_bmad/` state. Project
-work follows the installed BMad agent or workflow and the project's own
-context.
+## Roles
+
+- **Main OMP agent:** follows the installed BMad router and coordinates the selected skills, project state, and OMP execution capabilities.
+- **Native OMP Advisor:** an independent, read-only turn reviewer configured by `agent/config.yml` and `agent/WATCHDOG.yml`. It can advise; it does not route instead of the primary agent, execute project work, or approve actions.
+- **OMP task workers:** this profile defines no custom task-agent roster. The primary agent may use native OMP task agents for independent or parallel execution when the selected BMad route benefits; these workers are not BMad persona skills.
+
+## Routing and coordination
+
+- **Knowledge and workflow:** use the current installed BMad router and load specialist/workflow skills on demand. Module and skill names are discovered at runtime.
+- **Project continuity:** use the project's current BMAD artifacts as the source for active work, decisions, scope, and approvals. Do not replace them with chat recollection or duplicate global OMP memory.
+- **Parallel work:** delegate only genuinely independent work to OMP task agents, passing the selected BMad method, boundaries, and acceptance criteria.
+- **Tools and integrations:** use OMP browser, web search, LSP, MCP, shell, and other tools only when the task needs them. These support the BMad route; they do not replace it.
+- **Planning and gates:** use OMP Plan Mode only when it helps the task. OMP tool approvals and BMAD project approvals are separate and both apply when relevant.
+- **Memory and long-running work:** OMP memory, goal, or loop features may support execution but must not become a second source of project workflow state.
+- **Runtime enforcement:** TTSR or extension checks are appropriate only for narrow, machine-checkable constraints; ordinary profile guidance is not a technical hard gate.
+
+The profile keeps routing adaptive: a small, clear task should not be forced through a large planning ceremony, while a risky or cross-cutting task must use the planning and approval steps required by its BMad workflow and project artifacts.
+
+## Approval boundaries
+
+The primary agent must pause at any approval gate required by the active BMad workflow or project artifact. A tentative proposal or silence is not approval. OMP's separate tool-approval system governs whether a tool may execute; it does not satisfy a project decision gate. The Advisor and the post-update review are read-only and cannot approve implementation.
+
+After `/omp:bmad update` actually changes installed modules, the manager runs one read-only OMP ephemeral model review against the current profile rules and the changed modules' installed skill contents. It uses the active primary model, sends the current conversation snapshot to that provider, disables tools, and reports the result without adding the review turn to session history. This is an additional model call, not the native Advisor model, a deterministic test suite, or proof that runtime behavior passed. No-op or failed updates do not trigger it; unsupported hosts, missing skill files, oversized input, or provider errors are reported as review-unavailable rather than a pass.
+
+## BMAD module management
 
 ```text
 /omp:bmad help
@@ -139,14 +149,17 @@ exact version an update installs.
 |---|---|
 | [`config.yml`](config.yml) | Package manifest: name, version, description, installable flag |
 | [`CHANGELOG.md`](CHANGELOG.md) | Package version history |
-| `agent/config.yml` | OMP overlay declaring the BMAD manager extension |
+| `agent/RULES.md` | Main-agent BMAD method and OMP capability-selection policy |
+| `agent/config.yml` | OMP overlay declaring the BMAD manager extension and Advisor |
+| `agent/WATCHDOG.yml` | Native OMP Advisor roster and read-only tool grant |
+| `agent/WATCHDOG.md` | Advisor review criteria for BMad routing and OMP mechanism fit |
 | `agent/extensions/bmad-manager/index.ts` | The single extension entrypoint |
-| `agent/extensions/bmad-manager/commands/bmad.ts` | `/omp:bmad` OMP command adapter |
+| `agent/extensions/bmad-manager/commands/bmad.ts` | `/omp:bmad` adapter and post-update model review |
 | `agent/extensions/bmad-manager/application/bmad-module-manager.ts` | BMAD module lifecycle and profile skill ownership |
 | `agent/extensions/bmad-manager/domain/module-source.ts` | Source parsing and module identity |
 | `agent/extensions/bmad-manager/infrastructure/` | Official installer and GitHub release-tag adapters |
 
-## Session context
+## Docs
 
 For a new session, start with [`docs/PROJECT-CONTEXT.md`](docs/PROJECT-CONTEXT.md).
 It records BMAD module lifecycle, the separate bmad-ui checkout boundary,

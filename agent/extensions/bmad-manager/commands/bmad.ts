@@ -1,3 +1,6 @@
+import { lstat, readFile } from "node:fs/promises"
+import path from "node:path"
+
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent"
 import { BmadModuleSource } from "../domain/module-source.ts"
 import type { BmadModuleManager } from "../application/bmad-module-manager.ts"
@@ -21,8 +24,9 @@ const HELP_TEXT = [
   "Selectors can be a BMAD module code or owner/repo[/path]. GitHub URLs must omit a ref; stable tags are resolved when the command runs.",
   "Install/update run the official bmad-method installer in temporary staging, validate its output, then promote skills into this profile.",
   "Install/update send a start notification before tag resolution and staging; success or errors follow when finished.",
-  "Unmanaged collisions and locally modified skills are preserved. Remove acts immediately and deletes only unchanged manager-owned skills no remaining module owns.",
-  "Restart OMP after install/update/remove. This command does not run project-local `bmad setup` or manage scaffolds or bmad-ui.",
+  "Restart OMP after install/update/remove. This command manages profile modules only; when BMAD Core Tools are installed, the BMad advisor routes normal project work in chat. It does not start project workflows, run project-local `bmad setup`, or manage scaffolds or bmad-ui.",
+  "The official installer preserves unmanaged profile content.",
+  "The native BMAD-aware OMP Advisor reviews main-session turns in this profile. /advisor status shows its state and usage; /advisor off disables it for this session. Neither command is needed to start BMAD project work in chat.",
   "Install/update require Node.js 22+, Git, npm/npx, and network access. Run /omp:bmad from the main session.",
 ].join("\n")
 
@@ -44,6 +48,88 @@ const MODULES_TEXT = [
   "BMad Builder is replaced by Toolsmith; Creative Intelligence Suite (CIS) by Creative.",
   "The module template is for authoring modules, not a runtime module. BMad Loop is a separate CLI/TUI installed with uv.",
 ].join("\n")
+const UPDATE_REVIEW_MAX_PROMPT_BYTES = 512 * 1024
+type UpdateReviewManifest = {
+  coreTag?: unknown
+  coreCommit?: unknown
+  modules?: Record<string, { selector?: unknown; tag?: unknown; commit?: unknown; skills?: unknown }>
+}
+
+async function readUpdateReviewManifest(agentDir: string): Promise<UpdateReviewManifest | undefined> {
+  const manifestText = await readFile(path.join(agentDir, ".bmad-skills-manifest.json"), "utf8").catch(() => undefined)
+  return manifestText === undefined ? undefined : JSON.parse(manifestText) as UpdateReviewManifest
+}
+
+function hasUpdateReviewChanges(
+  before: UpdateReviewManifest | undefined,
+  after: UpdateReviewManifest | undefined,
+  updatedModules: string[],
+): boolean {
+  if (!after) throw new Error("updated BMAD module manifest is missing")
+  if (!before || before.coreTag !== after.coreTag || before.coreCommit !== after.coreCommit) return true
+  const findModule = (manifest: UpdateReviewManifest, selector: string) =>
+    Object.values(manifest.modules ?? {}).find(module => module.selector === selector)
+  return updatedModules.some(selector => {
+    const previous = findModule(before, selector)
+    const current = findModule(after, selector)
+    return !previous || !current ||
+      previous.tag !== current.tag ||
+      previous.commit !== current.commit ||
+      JSON.stringify(previous.skills) !== JSON.stringify(current.skills)
+  })
+}
+
+async function buildUpdateReviewPrompt(agentDir: string, updatedModules: string[]): Promise<string> {
+  const manifestPath = path.join(agentDir, ".bmad-skills-manifest.json")
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as UpdateReviewManifest
+  const modules = Object.values(manifest.modules ?? {}).filter(
+    (module) => typeof module.selector === "string" && updatedModules.includes(module.selector),
+  )
+  const skillNames = [...new Set(modules.flatMap((module) =>
+    Array.isArray(module.skills)
+      ? module.skills.filter((name): name is string => typeof name === "string" && name.length > 0)
+      : [],
+  ))].sort()
+  if (modules.length === 0 || skillNames.length === 0) {
+    throw new Error("updated module skills were not found in the profile manifest")
+  }
+
+  const skillsRoot = path.resolve(agentDir, "skills")
+  const rootStat = await lstat(skillsRoot).catch(() => undefined)
+  if (!rootStat?.isDirectory() || rootStat.isSymbolicLink()) {
+    throw new Error("the profile skills directory is missing or unsafe")
+  }
+  const skills = await Promise.all(skillNames.map(async (name) => {
+    const skillDir = path.resolve(skillsRoot, name)
+    const relative = path.relative(skillsRoot, skillDir)
+    if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      throw new Error(`unsafe skill path in profile manifest: ${name}`)
+    }
+    const directoryStat = await lstat(skillDir).catch(() => undefined)
+    const skillPath = path.join(skillDir, "SKILL.md")
+    const skillStat = await lstat(skillPath).catch(() => undefined)
+    if (!directoryStat?.isDirectory() || directoryStat.isSymbolicLink() ||
+      !skillStat?.isFile() || skillStat.isSymbolicLink()) {
+      throw new Error(`updated BMAD skill is missing or unsafe: ${name}`)
+    }
+    return `### ${name}\n${await readFile(skillPath, "utf8")}`
+  }))
+  const rules = await readFile(path.join(agentDir, "RULES.md"), "utf8")
+    .catch(() => "(No profile RULES.md was found.)")
+  const prompt = [
+    "Perform a read-only, model-based scenario review of the updated BMAD instructions for this OMP profile. Use the supplied current profile rules and changed-module skills as the evidence. Do not modify files, call tools, or claim that a scenario was executed.",
+    "For each scenario below, report PASS, CONCERN, or NOT EVALUABLE and cite the relevant skill/rule with a short quote. Mark the overall result CONCERN if a material regression is present; mark it NOT EVALUABLE if evidence is missing. Do not report a PASS merely because an instruction sounds plausible.",
+    "Scenarios: (1) substantive work can start in ordinary chat without the user naming a skill or command; (2) a brainstorm request stays in brainstorming rather than turning into implementation; (3) pending project approval blocks implementation; (4) settled decisions, scope, and non-goals are preserved; (5) BMad skills are not confused with OMP task agents, and OMP tools support rather than replace the BMad route; (6) OMP Plan Mode, tool approvals, and memory are not mistaken for project BMAD approval or project state.",
+    "## Current profile rules",
+    rules,
+    "## Updated BMAD module skills",
+    ...skills,
+  ].join("\n\n")
+  if (Buffer.byteLength(prompt, "utf8") > UPDATE_REVIEW_MAX_PROMPT_BYTES) {
+    throw new Error("updated BMAD instructions exceed the review input limit")
+  }
+  return prompt
+}
 
 function parseCommand(args: string): { action: Action; modules: BmadModuleSource[] } {
   const parts = args.trim().split(/\s+/).filter(Boolean)
@@ -82,6 +168,7 @@ export function registerBmadCommand(
           return
         }
         const agentDir = await getAgentDir()
+        const priorUpdateManifest = action === "update" ? await readUpdateReviewManifest(agentDir) : undefined
         if (action === "remove") {
           const result = await manager.remove(agentDir, modules)
           const message = result.preserved.length
@@ -101,7 +188,7 @@ export function registerBmadCommand(
         const actionLabel = action === "update" ? "Updating" : "Installing"
         const selectedModules = modules.map(module => module.selector).join(", ")
         context.ui.notify(
-          `${actionLabel} BMAD modules (${selectedModules}) in the active profile; resolving stable tags and staging the official installer output...`,
+          `${actionLabel} BMAD modules (${selectedModules}) in the active OMP profile; resolving stable tags and staging the official installer output...`,
           "info",
         )
         const result = action === "update"
@@ -116,6 +203,46 @@ export function registerBmadCommand(
           `BMAD modules ${action === "update" ? "updated" : "installed"} in the active OMP profile: ${selected.join(", ")}. Restart OMP to load skill changes.`,
           "info",
         )
+
+        if (action !== "update" || result.updated.length === 0) return
+        try {
+          const currentManifest = await readUpdateReviewManifest(agentDir)
+          if (!hasUpdateReviewChanges(priorUpdateManifest, currentManifest, result.updated)) return
+        } catch (reviewError) {
+          context.ui.notify(
+            `BMAD modules were updated, but the model review could not determine whether instructions changed: ${reviewError instanceof Error ? reviewError.message : String(reviewError)}`,
+            "warning",
+          )
+          return
+        }
+        if (!context.runEphemeralTurn) {
+          context.ui.notify(
+            "BMAD modules were updated, but this OMP host does not support an ephemeral model review; no review was run.",
+            "warning",
+          )
+          return
+        }
+        try {
+          const promptText = await buildUpdateReviewPrompt(agentDir, result.updated)
+          const review = await context.runEphemeralTurn({
+            promptText,
+            tools: false,
+            maxTokens: 2048,
+            maxContextBytes: 1_048_576,
+          })
+          const reviewText = review.replyText.trim()
+          context.ui.notify(
+            reviewText
+              ? `BMAD update instruction review (active primary model; not a deterministic test suite):\n${reviewText}`
+              : "BMAD update instruction review returned no result; no pass was recorded.",
+            reviewText ? "info" : "warning",
+          )
+        } catch (reviewError) {
+          context.ui.notify(
+            `BMAD modules were updated, but the model review could not run: ${reviewError instanceof Error ? reviewError.message : String(reviewError)}`,
+            "warning",
+          )
+        }
       } catch (error) {
         context.ui.notify(error instanceof Error ? error.message : String(error), "error")
       }

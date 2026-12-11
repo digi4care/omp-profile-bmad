@@ -29,13 +29,15 @@ test("the BMAD profile rule is injected as sticky guidance in a named OMP profil
 
     if (result.error) throw result.error
     expect(result.status).toBe(0)
-    expect(result.stdout).toContain("BMAD is the governing method")
-    expect(result.stdout).toContain("BMad's smallest safe, right-sized route")
-    expect(result.stdout).toContain("Other skills and tools may support the selected BMad route")
-    expect(result.stdout).toContain("Pause at required BMad approval gates")
+    expect(result.stdout).toContain("use it as an advisor in ordinary conversation")
+    expect(result.stdout).toContain("consult the current installed BMad router internally")
+    expect(result.stdout).toContain("The user should not need to know a skill name or slash command")
+    expect(result.stdout).toContain("Mention the route only when it materially helps the user")
+    expect(result.stdout).toContain("Pause at required BMad approval gates; never treat silence or a tentative proposal as approval")
+    expect(result.stdout).toContain("Use native OMP task agents only when independent or parallel execution is useful")
+    expect(result.stdout).toContain("OMP tool approvals govern tool execution; they do not replace a BMAD or project-specific approval gate")
     expect(result.stdout).toContain("`/omp:bmad` manages BMAD runtime modules")
-    expect(result.stdout).toContain("It is not the project-work router")
-    expect(result.stdout).not.toContain("If no installed BMAD capability fits")
+    expect(result.stdout).toContain("not the project-work router and is not required")
     expect(result.stdout).not.toContain("never fall back to freestyle work")
   } finally {
     await rm(root, { recursive: true, force: true })
