@@ -94,11 +94,23 @@ async function commandFor(
   const command = commands.get("omp:bmad")
   if (!command) throw new Error("BMAD command was not registered")
   const messages: { message: string; level: string }[] = []
-  const invoke = async (args: string) => command.handler(args, {
+  const evaluations: { promptText: string; tools: boolean; maxTokens: number; maxContextBytes: number }[] = []
+  const invoke = async (
+    args: string,
+    evaluator?: (options: (typeof evaluations)[number]) => Promise<{ replyText: string }>,
+  ) => command.handler(args, {
     agent: { kind: "main" },
     ui: { notify(message: string, level: string) { messages.push({ message, level }) } },
+    ...(evaluator
+      ? {
+          runEphemeralTurn: async (options: (typeof evaluations)[number]) => {
+            evaluations.push(options)
+            return evaluator(options)
+          },
+        }
+      : {}),
   } as never)
-  return { invoke, messages }
+  return { invoke, messages, evaluations }
 }
 
 afterEach(async () => {
@@ -205,6 +217,47 @@ test("updates a selected module to its latest stable tag without changing other 
   expect(manifest.modules["bmad-code-org/bmad-method/skills/creative"].tag).toBe("v1.0.0")
   expect(await readFile(path.join(agentDir, "skills", "skill-method", "SKILL.md"), "utf8")).toContain("Source v2.0.0")
   expect(await readFile(path.join(agentDir, "skills", "skill-creative", "SKILL.md"), "utf8")).toContain("Source v1.0.0")
+})
+
+test("runs a bounded read-only model review after a changed BMAD module update", async () => {
+  const agentDir = await makeAgentDir()
+  let latest = "v1.0.0"
+  const dependencies = fakeDependencies(() => latest)
+  const { invoke, messages, evaluations } = await commandFor(agentDir, dependencies)
+  await invoke("install method")
+
+  latest = "v2.0.0"
+  await invoke("update method", async () => ({ replyText: "PASS: the changed instructions preserve the routing scenarios." }))
+
+  expect(evaluations).toHaveLength(1)
+  expect(evaluations[0]).toMatchObject({
+    tools: false,
+    maxTokens: 2048,
+    maxContextBytes: 1_048_576,
+  })
+  expect(evaluations[0]?.promptText).toContain("Source v2.0.0")
+  expect(evaluations[0]?.promptText).toContain("reference skill-method v2.0.0")
+  expect(evaluations[0]?.promptText).toContain("ordinary chat")
+  expect(evaluations[0]?.promptText).toContain("project BMAD approval or project state")
+  expect(messages.at(-1)?.message).toContain("BMAD update instruction review")
+  expect(messages.at(-1)?.message).toContain("PASS:")
+
+  await invoke("update method", async () => ({ replyText: "Unexpected review" }))
+  expect(evaluations).toHaveLength(1)
+})
+
+test("reports an unavailable update review without implying it passed", async () => {
+  const agentDir = await makeAgentDir()
+  let latest = "v1.0.0"
+  const { invoke, messages } = await commandFor(agentDir, fakeDependencies(() => latest))
+  await invoke("install method")
+  latest = "v2.0.0"
+
+  await invoke("update method")
+
+  expect(messages.at(-1)?.level).toBe("warning")
+  expect(messages.at(-1)?.message).toContain("no review was run")
+  expect(messages.at(-1)?.message).not.toContain("passed")
 })
 
 test("preserves an identical unmanaged skill as borrowed content", async () => {
@@ -315,6 +368,10 @@ test("explains the BMAD module manager behavior", async () => {
   expect(message.toLowerCase()).toContain("unmanaged")
   expect(message).toContain("owner/repo[/path]")
   expect(message.toLowerCase()).toContain("restart omp")
+  expect(message).toContain("normal project work in chat")
+  expect(message).toContain("does not start project workflows")
+  expect(message).toContain("native BMAD-aware OMP Advisor")
+  expect(message).toContain("/advisor status")
   expect(message).toContain("remove")
 })
 test("lists current BMAD modules without imposing a selector allowlist", async () => {

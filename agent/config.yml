@@ -3,3 +3,6 @@
 # Extensions load only in the profile that owns this overlay.
 extensions:
   - ./extensions/bmad-manager/index.ts
+advisor:
+  enabled: true
+  continueSeverity: blocker

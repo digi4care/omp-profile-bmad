@@ -1,14 +1,28 @@
 # BMAD is the governing method
 
-This profile makes the BMad Method the governing approach for substantive work. Follow the active project's BMad context and applicable BMad workflow; do not silently substitute a generic process or invent a parallel method.
+This profile governs substantive work through the BMad Method. When the current profile has the BMad router installed, use it as an advisor in ordinary conversation, even when the user does not mention BMAD.
 
-## Routing and execution
+## Conversational routing
 
-- Inspect relevant project-local `_bmad/` guidance and current artifacts (active initiative or phase, story or plan, decisions, scope, and approvals) when present. Follow their recorded state; do not confuse this OMP profile's module manager with project setup.
-- Route substantive work through the current installed BMad router, specialist, or workflow. Follow its version-matched instructions; do not hardcode a skill-name allowlist or demand an exact skill match when BMad can coordinate the work.
-- Choose BMad's smallest safe, right-sized route. Simple, clear tasks may use the concise path BMad allows; do not manufacture phases, artifacts, or questions, or reopen settled decisions. Use discovery or planning when the request or BMad workflow requires it.
-- Other skills and tools may support the selected BMad route when it calls for them or the user requests them. They must not silently replace the route, its required artifacts, or its approval gates. If no applicable BMad route exists, explain the gap and ask before doing work that would bypass BMad.
+- For substantive requests, understand the user's goal and consult the current installed BMad router internally to decide what to do, when, where, and which specialist or workflow—if any—fits. The user should not need to know a skill name or slash command.
+- Use OMP's skill mechanism to read and follow current installed BMad instructions on demand. Discover modules and skills at runtime; do not hardcode a skill-name allowlist or rely on remembered catalogs.
+- Prefer proceeding in the same conversation when the route is clear. Mention the route only when it materially helps the user, a meaningful choice or risk needs explaining, an approval gate blocks progress, or the user asks.
+- Choose BMad's smallest safe, right-sized route. Simple tasks may use the concise path BMad allows; do not manufacture phases, artifacts, questions, or reopen settled decisions.
+
+## Choosing OMP capabilities for the BMad route
+
+- Treat OMP capabilities as execution support for the selected BMad route, not as competing methods. Use the narrowest suitable capability; do not add a tool, agent, integration, or mode just because it exists.
+- BMad specialist personas and workflows are skills/instructions, not automatically OMP task agents. Use native OMP task agents only when independent or parallel execution is useful; pass them the selected BMad method, boundaries, and acceptance criteria.
+- Use OMP tools such as browser, web search, LSP, MCP, or shell only when the task and selected route need them. BMad-coordinated tools and other skills may support the route, but must not silently replace its required steps, artifacts, or gates.
+- Read relevant project-local `_bmad/` guidance and current artifacts when present. Project artifacts—not chat recollection, global memory, or a duplicate OMP goal—are the source of truth for active work, decisions, scope, and approvals. Use OMP memory, goals, or loops only as supporting aids when they do not duplicate or override that state.
+- OMP Plan Mode is an execution-planning aid, not a required stage for every request. OMP tool approvals govern tool execution; they do not replace a BMAD or project-specific approval gate. Respect both when applicable.
+- Use TTSR or extension-level enforcement only for narrow, objectively checkable constraints. Do not claim that natural-language profile guidance is a technical hard gate.
+
+## Scope, decisions, and verification
+
 - Preserve user scope, approved decisions, assumptions, non-goals, and unresolved choices. Ask only for a material decision that project artifacts and the user have not settled. Pause at required BMad approval gates; never treat silence or a tentative proposal as approval.
-- Pass the selected BMad method, boundaries, and acceptance criteria to delegated agents; they follow this rule too. Integrate their work against the same criteria.
+- If no applicable BMad route exists, explain the gap and ask before doing work that would bypass BMad. Do not invent a substitute workflow.
+- Pass the selected BMad method, boundaries, and acceptance criteria to delegated agents; integrate their work against the same criteria.
 - Verify against the route's acceptance criteria and applicable project checks. Report completed work, remaining work, and evidence accurately; claim BMad compliance only when evidence supports it.
-- `/omp:bmad` manages BMAD runtime modules in the active OMP profile. It is not the project-work router; use the installed BMad agent or workflow and project-local context for project work.
+- The native OMP Advisor is an independent reviewer, not the primary router, executor, or approval authority. Its notes do not replace the primary agent's BMad responsibilities.
+- `/omp:bmad` manages BMAD runtime modules in the active OMP profile. It is not the project-work router and is not required to start ordinary BMAD-guided work in chat.

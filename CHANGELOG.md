@@ -1,5 +1,44 @@
 # Changelog
 
+## [4.1.1] - 2026-12-11
+
+### Changed
+
+- Document the native Advisor's default-on setting and session-level controls
+  in the profile README.
+- Include Markdown reference files from updated skills in the bounded post-update review.
+
+## [4.1.0] - 2026-12-11
+
+### Changed
+
+- Map ordinary BMAD conversation to the appropriate OMP skills, tools, task
+  agents, project artifacts, and approval boundaries without making them
+  competing workflows.
+- Trigger a bounded, read-only ephemeral model review after successful BMAD
+  module updates that change installed skills; report unavailable reviews
+  without claiming a pass.
+- Document that the post-update review uses the active primary model and is
+  not a deterministic test suite or runtime proof.
+
+## [4.0.6] - 2026-12-11
+
+### Added
+
+- Enable OMP's native Advisor with BMAD-aware turn-review guidance; keep the
+  conversational BMad router as the primary route and surface only actionable
+  advisor notes.
+- 4.0.6 had BMAD-aware turn review but no post-update scenario-review
+  implementation; that was added in 4.1.0.
+
+## [4.0.5] - 2026-12-11
+
+### Changed
+
+- Make the installed BMad router an implicit chat advisor for substantive
+  requests; route internally, show the route only when useful, and clarify
+  that `/omp:bmad` manages modules rather than starting project workflows.
+
 ## [4.0.4] - 2026-12-11
 
 ### Changed
