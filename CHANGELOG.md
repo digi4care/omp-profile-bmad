@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.1] - 2026-12-11
+
+### Changed
+
+- Document the native Advisor's default-on setting and session-level controls
+  in the profile README.
+
 ## [4.1.0] - 2026-12-11
 
 ### Changed
