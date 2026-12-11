@@ -6,6 +6,7 @@
 
 - Document the native Advisor's default-on setting and session-level controls
   in the profile README.
+- Include Markdown reference files from updated skills in the bounded post-update review.
 
 ## [4.1.0] - 2026-12-11
 

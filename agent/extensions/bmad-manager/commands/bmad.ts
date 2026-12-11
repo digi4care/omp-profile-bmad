@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises"
+import { lstat, readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent"
@@ -79,6 +79,24 @@ function hasUpdateReviewChanges(
   })
 }
 
+async function listSkillMarkdownFiles(directory: string): Promise<string[]> {
+  const files: string[] = []
+  const visit = async (currentDirectory: string): Promise<void> => {
+    const entries = await readdir(currentDirectory, { withFileTypes: true })
+    entries.sort((left, right) => left.name.localeCompare(right.name))
+    for (const entry of entries) {
+      const entryPath = path.join(currentDirectory, entry.name)
+      if (entry.isSymbolicLink()) {
+        throw new Error(`updated BMAD skill contains an unsafe symbolic link: ${entryPath}`)
+      }
+      if (entry.isDirectory()) await visit(entryPath)
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) files.push(entryPath)
+    }
+  }
+  await visit(directory)
+  return files
+}
+
 async function buildUpdateReviewPrompt(agentDir: string, updatedModules: string[]): Promise<string> {
   const manifestPath = path.join(agentDir, ".bmad-skills-manifest.json")
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as UpdateReviewManifest
@@ -99,7 +117,29 @@ async function buildUpdateReviewPrompt(agentDir: string, updatedModules: string[
   if (!rootStat?.isDirectory() || rootStat.isSymbolicLink()) {
     throw new Error("the profile skills directory is missing or unsafe")
   }
-  const skills = await Promise.all(skillNames.map(async (name) => {
+  const rules = await readFile(path.join(agentDir, "RULES.md"), "utf8")
+    .catch(() => "(No profile RULES.md was found.)")
+  const promptParts = [
+    "Perform a read-only, model-based scenario review of the updated BMAD instructions for this OMP profile. Use the supplied current profile rules and every included Markdown document from the changed modules' installed skills as evidence. Do not modify files, call tools, or claim that a scenario was executed.",
+    "For each scenario below, report PASS, CONCERN, or NOT EVALUABLE and cite the relevant skill/rule with a short quote. Mark the overall result CONCERN if a material regression is present; mark it NOT EVALUABLE if evidence is missing. Do not report a PASS merely because an instruction sounds plausible.",
+    "Scenarios: (1) substantive work can start in ordinary chat without the user naming a skill or command; (2) a brainstorm request stays in brainstorming rather than turning into implementation; (3) pending project approval blocks implementation; (4) settled decisions, scope, and non-goals are preserved; (5) BMad skills are not confused with OMP task agents, and OMP tools support rather than replace the BMad route; (6) OMP Plan Mode, tool approvals, and memory are not mistaken for project BMAD approval or project state.",
+    "## Current profile rules",
+    rules,
+    "## Updated BMAD module skills",
+  ]
+  let prompt = promptParts.join("\n\n")
+  let promptBytes = Buffer.byteLength(prompt, "utf8")
+  const append = (section: string): void => {
+    const addition = `\n\n${section}`
+    const additionBytes = Buffer.byteLength(addition, "utf8")
+    if (promptBytes + additionBytes > UPDATE_REVIEW_MAX_PROMPT_BYTES) {
+      throw new Error("updated BMAD instructions exceed the review input limit")
+    }
+    prompt += addition
+    promptBytes += additionBytes
+  }
+
+  for (const name of skillNames) {
     const skillDir = path.resolve(skillsRoot, name)
     const relative = path.relative(skillsRoot, skillDir)
     if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
@@ -112,21 +152,19 @@ async function buildUpdateReviewPrompt(agentDir: string, updatedModules: string[
       !skillStat?.isFile() || skillStat.isSymbolicLink()) {
       throw new Error(`updated BMAD skill is missing or unsafe: ${name}`)
     }
-    return `### ${name}\n${await readFile(skillPath, "utf8")}`
-  }))
-  const rules = await readFile(path.join(agentDir, "RULES.md"), "utf8")
-    .catch(() => "(No profile RULES.md was found.)")
-  const prompt = [
-    "Perform a read-only, model-based scenario review of the updated BMAD instructions for this OMP profile. Use the supplied current profile rules and changed-module skills as the evidence. Do not modify files, call tools, or claim that a scenario was executed.",
-    "For each scenario below, report PASS, CONCERN, or NOT EVALUABLE and cite the relevant skill/rule with a short quote. Mark the overall result CONCERN if a material regression is present; mark it NOT EVALUABLE if evidence is missing. Do not report a PASS merely because an instruction sounds plausible.",
-    "Scenarios: (1) substantive work can start in ordinary chat without the user naming a skill or command; (2) a brainstorm request stays in brainstorming rather than turning into implementation; (3) pending project approval blocks implementation; (4) settled decisions, scope, and non-goals are preserved; (5) BMad skills are not confused with OMP task agents, and OMP tools support rather than replace the BMad route; (6) OMP Plan Mode, tool approvals, and memory are not mistaken for project BMAD approval or project state.",
-    "## Current profile rules",
-    rules,
-    "## Updated BMAD module skills",
-    ...skills,
-  ].join("\n\n")
-  if (Buffer.byteLength(prompt, "utf8") > UPDATE_REVIEW_MAX_PROMPT_BYTES) {
-    throw new Error("updated BMAD instructions exceed the review input limit")
+    append(`### ${name}`)
+    for (const file of await listSkillMarkdownFiles(skillDir)) {
+      const fileStat = await lstat(file)
+      if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+        throw new Error(`updated BMAD skill document is missing or unsafe: ${file}`)
+      }
+      const relativePath = path.relative(skillDir, file).split(path.sep).join("/")
+      const heading = `#### ${relativePath}\n`
+      if (promptBytes + Buffer.byteLength(`\n\n${heading}`, "utf8") + fileStat.size > UPDATE_REVIEW_MAX_PROMPT_BYTES) {
+        throw new Error("updated BMAD instructions exceed the review input limit")
+      }
+      append(`${heading}${await readFile(file, "utf8")}`)
+    }
   }
   return prompt
 }

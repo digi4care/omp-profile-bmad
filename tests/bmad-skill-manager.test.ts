@@ -236,6 +236,7 @@ test("runs a bounded read-only model review after a changed BMAD module update",
     maxContextBytes: 1_048_576,
   })
   expect(evaluations[0]?.promptText).toContain("Source v2.0.0")
+  expect(evaluations[0]?.promptText).toContain("reference skill-method v2.0.0")
   expect(evaluations[0]?.promptText).toContain("ordinary chat")
   expect(evaluations[0]?.promptText).toContain("project BMAD approval or project state")
   expect(messages.at(-1)?.message).toContain("BMAD update instruction review")
