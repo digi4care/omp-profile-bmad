@@ -151,6 +151,7 @@ exact version an update installs.
 |---|---|
 | [`config.yml`](config.yml) | Package manifest: name, version, description, installable flag |
 | [`CHANGELOG.md`](CHANGELOG.md) | Package version history |
+| [`LICENSE`](LICENSE) | MIT license and copyright attribution |
 | `agent/RULES.md` | Main-agent BMAD method and OMP capability-selection policy |
 | `agent/config.yml` | OMP overlay declaring the BMAD manager extension and Advisor |
 | `agent/WATCHDOG.yml` | Native OMP Advisor roster and read-only tool grant |
@@ -166,3 +167,11 @@ exact version an update installs.
 For a new session, start with [`docs/PROJECT-CONTEXT.md`](docs/PROJECT-CONTEXT.md).
 It records BMAD module lifecycle, the separate bmad-ui checkout boundary,
 verification commands, and repository state constraints.
+
+## Credits and licensing
+
+Created by [Chris Engelhard (@digi4care)](https://github.com/digi4care).
+
+This repository's original code and documentation are licensed under the MIT
+License; see [`LICENSE`](LICENSE). BMAD modules installed from upstream retain
+their respective licenses.
