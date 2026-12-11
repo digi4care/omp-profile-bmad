@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.0.4] - 2026-12-11
+
+### Changed
+
+- Make substantive work BMad-governed while allowing adaptive, right-sized
+  routing; preserve project decisions and approval gates, coordinate supporting
+  skills/tools, and distinguish `/omp:bmad` module management from project work.
+
+## [4.0.3] - 2026-12-11
+
+### Changed
+
+- Require substantive work in this profile to follow an installed BMAD agent,
+  skill, or workflow; stop rather than silently fall back to a generic process.
+
 ## [4.0.2] - 2026-12-06
 
 ### Fixed

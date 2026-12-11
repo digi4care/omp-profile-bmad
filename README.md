@@ -11,6 +11,19 @@ handled. `/omp:bmad modules` shows descriptions and selectors for known current
 modules. That list is informational, not an allowlist; custom sources accepted
 by the official installer remain selectable.
 
+Substantive work in the active profile is governed by the BMad Method. The
+profile's sticky `agent/RULES.md` directs the agent to inspect relevant
+project-local BMAD context and recorded decisions, route through the current
+installed BMad router, specialist, or workflow, choose a right-sized path, and
+preserve required artifacts and approval gates. Other skills and tools may
+support that route but do not replace it. This is prompt policy, not a
+technical hard gate.
+
+`/omp:bmad` manages BMAD runtime modules in the active OMP profile; it is not
+the project-work router and does not create project `_bmad/` state. Project
+work follows the installed BMad agent or workflow and the project's own
+context.
+
 ```text
 /omp:bmad help
 /omp:bmad modules
