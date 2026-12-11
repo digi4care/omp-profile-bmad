@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.1.2] - 2026-12-11
+
+### Added
+
+- Add an MIT license and credit the profile creator in the README.
+
 ## [4.1.1] - 2026-12-11
 
 ### Changed

@@ -1,6 +1,6 @@
 # Profile metadata for the omp-profile installer.
 name: bmad
-version: 4.1.1
+version: 4.1.2
 description: >-
   Conversational BMAD guidance using OMP-native skills, tools, and delegation,
   with profile-scoped BMAD module management.
