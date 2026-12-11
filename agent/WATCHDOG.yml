@@ -1,0 +1,8 @@
+advisors:
+  - name: BMad Method Guard
+    scope: main
+    reviewMode: turn
+    reviewInterval: 1
+    includeReasoning: false
+    tools: [read, grep, glob]
+    maxNotesPerUpdate: 1
