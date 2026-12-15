@@ -10,20 +10,12 @@
 - Let the read-only Advisor recommend one of those helpers when it addresses a
   concrete BMAD reorientation need; it never invokes commands.
 
-## [4.1.4] - 2026-12-15
-
 ### Changed
 
-- Explicitly bind BMAD helper workflows to `github-workflow` for Git handling
-  while preserving each helper's BMAD implementation steps and approval gates.
-
-## [4.1.3] - 2026-12-15
-
-### Changed
-
-- Route authorized BMAD code changes through the GitHub workflow for branch,
-  worktree, change attribution, and publication handling while preserving
-  external-contribution approval boundaries.
+- Route authorized BMAD code changes through `github-workflow` for repository
+  and Git lifecycle handling, including work started through a BMAD helper
+  command or skill, while preserving BMAD scope, workflow steps, approval
+  gates, and external-contribution boundaries.
 
 ## [4.1.2] - 2026-12-11
 

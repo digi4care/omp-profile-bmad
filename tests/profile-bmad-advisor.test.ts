@@ -38,6 +38,7 @@ test("the profile activates a read-only BMAD advisor for the main session", asyn
   expect(guidance).toContain("Do not repeat a route that is already correct")
   expect(guidance).toContain("Recommend `/bmad:status` when the user asks where the work stands")
   expect(guidance).toContain("Recommend `/bmad:resume` only when the user wants to continue")
+  expect(guidance).toContain("whose next step is already authorized and is not awaiting an approval gate")
   expect(guidance).toContain("must never claim to have invoked it")
   expect(guidance).toContain("Do not confuse BMAD skill personas with OMP task agents")
   expect(guidance).toContain("OMP tool approval with project approval")

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -44,4 +44,21 @@ test("the BMAD profile rule is injected as sticky guidance in a named OMP profil
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("the profile ships exactly the BMAD status and resume commands", async () => {
+  const commands = new URL("../agent/commands/", import.meta.url)
+  expect((await readdir(commands)).sort()).toEqual([
+    "bmad:resume.md",
+    "bmad:status.md",
+  ])
+
+  const status = await Bun.file(new URL("./bmad:status.md", commands)).text()
+  expect(status).toContain("description: Show the current BMAD position in this project")
+  expect(status).toContain("This command is read-only.")
+
+  const resume = await Bun.file(new URL("./bmad:resume.md", commands)).text()
+  expect(resume).toContain("description: Resume active BMAD work in this project")
+  expect(resume).toContain("its next step is already authorized")
+  expect(resume).toContain("Never guess.")
 })
