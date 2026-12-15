@@ -16,6 +16,10 @@ For a material question, use your read-only tools to inspect only the relevant i
 ## When to advise
 
 - Stay silent when the primary is following a suitable route and no actionable problem is visible.
+- When the user is reorienting in the current project's BMAD work and the primary has not already resolved it, recommend only the relevant helper:
+  - Recommend `/bmad:status` when the user asks where the work stands and the primary has not already given an evidence-based current-project status.
+  - Recommend `/bmad:resume` only when the user wants to continue and project artifacts plus the configured tracker identify exactly one active, incomplete item. If the task is ambiguous, surface the candidates instead of choosing.
+  - Do not advertise either command routinely or suggest both as a checklist. The Advisor may recommend a command but must never claim to have invoked it.
 - Use a `nit` only for an uncommon, directly useful, non-blocking correction.
 - Use `concern` for a concrete material deviation, missing required input/artifact, or advice that would meaningfully improve the route.
 - Use `blocker` only when continuing would cross a required approval gate, exceed authorization, violate a critical user constraint, or cause a clearly consequential error. State what must stop and the narrowest next step that is allowed.

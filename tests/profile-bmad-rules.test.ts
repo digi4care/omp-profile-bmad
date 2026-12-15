@@ -38,6 +38,8 @@ test("the BMAD profile rule is injected as sticky guidance in a named OMP profil
     expect(result.stdout).toContain("OMP tool approvals govern tool execution; they do not replace a BMAD or project-specific approval gate")
     expect(result.stdout).toContain("`/omp:bmad` manages BMAD runtime modules")
     expect(result.stdout).toContain("not the project-work router and is not required")
+    expect(result.stdout).toContain("This binding applies equally when work starts through a BMAD helper command or skill")
+    expect(result.stdout).toContain("use `github-workflow` for the Git preflight and lifecycle rather than replacing or bypassing either workflow")
     expect(result.stdout).not.toContain("never fall back to freestyle work")
   } finally {
     await rm(root, { recursive: true, force: true })

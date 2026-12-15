@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.2.0] - 2026-12-15
+
+### Added
+
+- Add `/bmad:status` for a read-only current-project BMAD status and
+  `/bmad:resume` to continue one clearly active task from existing project
+  state, without guessing among ambiguous work.
+- Let the read-only Advisor recommend one of those helpers when it addresses a
+  concrete BMAD reorientation need; it never invokes commands.
+
+## [4.1.4] - 2026-12-15
+
+### Changed
+
+- Explicitly bind BMAD helper workflows to `github-workflow` for Git handling
+  while preserving each helper's BMAD implementation steps and approval gates.
+
+## [4.1.3] - 2026-12-15
+
+### Changed
+
+- Route authorized BMAD code changes through the GitHub workflow for branch,
+  worktree, change attribution, and publication handling while preserving
+  external-contribution approval boundaries.
+
 ## [4.1.2] - 2026-12-11
 
 ### Added

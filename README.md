@@ -11,7 +11,7 @@ Describe your goal naturally. When the installed BMad Core Tools are present, th
 ## Roles
 
 - **Main OMP agent:** follows the installed BMad router and coordinates the selected skills, project state, and OMP execution capabilities.
-- **Native OMP Advisor:** an independent, read-only turn reviewer configured by `agent/config.yml` and `agent/WATCHDOG.yml`. It can advise; it does not route instead of the primary agent, execute project work, or approve actions.
+- **Native OMP Advisor:** an independent, read-only turn reviewer configured by `agent/config.yml` and `agent/WATCHDOG.yml`. It can recommend `/bmad:status` or `/bmad:resume` when useful, but cannot run them, route instead of the primary agent, execute project work, or approve actions.
 - **OMP task workers:** this profile defines no custom task-agent roster. The primary agent may use native OMP task agents for independent or parallel execution when the selected BMad route benefits; these workers are not BMad persona skills.
 
 The native Advisor is enabled by default (`advisor.enabled: true` in `agent/config.yml`). Use `/advisor status` to check it, or `/advisor off` to disable it for the current session. A new OMP session returns to the profile's default-on setting; `omp --advisor` explicitly enables it at startup. The Advisor controls are not prerequisites for normal BMAD chat routing.
@@ -21,12 +21,18 @@ The native Advisor is enabled by default (`advisor.enabled: true` in `agent/conf
 - **Knowledge and workflow:** use the current installed BMad router and load specialist/workflow skills on demand. Module and skill names are discovered at runtime.
 - **Project continuity:** use the project's current BMAD artifacts as the source for active work, decisions, scope, and approvals. Do not replace them with chat recollection or duplicate global OMP memory.
 - **Parallel work:** delegate only genuinely independent work to OMP task agents, passing the selected BMad method, boundaries, and acceptance criteria.
-- **Tools and integrations:** use OMP browser, web search, LSP, MCP, shell, and other tools only when the task needs them. These support the BMad route; they do not replace it.
+- **Tools and integrations:** use OMP browser, web search, LSP, MCP, shell, and other tools only when the task needs them. For authorized code changes in GitHub repositories, use the installed `github-workflow` skill alongside BMAD—including when a BMAD helper command/skill renders the project workflow. Keep the helper's BMAD steps and approval gates; let `github-workflow` handle Git preflight, attribution, branches/worktrees, and publication. External upstream contributions retain their separate publication-approval rules.
 - **Planning and gates:** use OMP Plan Mode only when it helps the task. OMP tool approvals and BMAD project approvals are separate and both apply when relevant.
 - **Memory and long-running work:** OMP memory, goal, or loop features may support execution but must not become a second source of project workflow state.
 - **Runtime enforcement:** TTSR or extension checks are appropriate only for narrow, machine-checkable constraints; ordinary profile guidance is not a technical hard gate.
 
 The profile keeps routing adaptive: a small, clear task should not be forced through a large planning ceremony, while a risky or cross-cutting task must use the planning and approval steps required by its BMad workflow and project artifacts.
+
+## BMAD helper commands
+
+- `/bmad:status` gives a concise, read-only view of the current project's active BMAD work, decisions, blockers, and next step.
+- `/bmad:resume` reconstructs and continues one clearly active BMAD task from project artifacts and its configured tracker; if the next step or approval state is ambiguous, it asks instead of guessing.
+- These project-work commands are separate from `/omp:bmad`, which manages BMAD modules in the profile.
 
 ## Approval boundaries
 
