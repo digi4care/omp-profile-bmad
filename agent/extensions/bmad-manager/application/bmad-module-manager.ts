@@ -565,7 +565,7 @@ async function installBmadModules(
   const stageSources: BmadModuleSource[] = []
   const moduleTags: GitHubTag[] = []
   for (const source of targets.values()) {
-    const moduleTag = await newest(source.repository)
+    const moduleTag = source.pinnedRef ?? await newest(source.repository)
     if (options.update && !updateAll && installedModules[source.key]?.tag === moduleTag.tag &&
       installedModules[source.key]?.commit === moduleTag.commit && previous?.coreTag === coreTag.tag && previous.coreCommit === coreTag.commit) {
       continue
@@ -722,8 +722,11 @@ export class BmadModuleManager {
       [repository, await this.listTags(repository)] as const,
     )))
     const lines = filtered.map(module => {
+      const source = BmadModuleSource.parse(module.selector)
       const latest = latestStableTag(tagLists.get(module.repository) ?? [])
-      const target = latest ? `latest ${latest.tag} @ ${latest.commit}` : "no stable tag found"
+      const target = source.pinnedRef
+        ? `pinned ${source.pinnedRef.tag} @ ${source.pinnedRef.commit}`
+        : latest ? `latest ${latest.tag} @ ${latest.commit}` : "no stable tag found"
       return `${module.selector}: installed ${module.tag} @ ${module.commit}; ${target}.`
     })
     lines.push(`Core Tools: ${manifest?.coreTag ?? "unknown"} @ ${manifest?.coreCommit ?? "unknown"}.`)

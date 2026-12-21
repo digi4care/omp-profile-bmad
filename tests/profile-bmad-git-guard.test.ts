@@ -10,6 +10,7 @@ import { ExtensionRunner } from "@oh-my-pi/pi-coding-agent/extensibility/extensi
 import { ExtensionToolWrapper } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/wrapper"
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage"
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager"
+import { getAgentDir, setAgentDir } from "@oh-my-pi/pi-utils/dirs"
 
 // The single profile extension entrypoint declared in agent/config.yml.
 const profileExtensionPath = new URL("../agent/extensions/bmad-manager/index.ts", import.meta.url).pathname
@@ -105,6 +106,8 @@ const createGuardHarness = async (options: {
   workspace: string
   ui?: HostUIContext
   onExecute?: (toolCallId: string, params: unknown) => Promise<void> | void
+  toolName?: string
+  parameters?: any
 }) => {
   const authStorage = await AuthStorage.create(path.join(options.root, "auth.db"))
   try {
@@ -121,12 +124,13 @@ const createGuardHarness = async (options: {
     runner.initialize(createRunnerActions(), runnerContextActions, undefined, options.ui)
 
     const executed: Array<{ toolCallId: string; params: unknown }> = []
+    const toolName = options.toolName ?? "github"
     const githubTool = {
-      name: "github",
-      label: "GitHub",
-      description: "Structured GitHub operations",
+      name: toolName,
+      label: toolName === "task" ? "Task" : "GitHub",
+      description: toolName === "task" ? "Task agent dispatch" : "Structured GitHub operations",
       approval: "read" as const,
-      parameters: Type.Object({ op: Type.String() }),
+      parameters: options.parameters ?? Type.Object({ op: Type.String() }),
       execute: async (toolCallId: string, params: unknown) => {
         executed.push({ toolCallId, params })
         await options.onExecute?.(toolCallId, params)
@@ -936,3 +940,32 @@ for (const pr of ["http://github.com/other/widgets/pull/42", "https://github.com
     }
   })
 }
+
+
+
+test("BMAD task-agent guard blocks task tool_call via ExtensionToolWrapper when persona skill missing", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  const previousAgentDir = getAgentDir()
+  setAgentDir(path.join(root, "agent-isolated-missing"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    const { ui } = createScriptedUI({})
+    const harness = await createGuardHarness({
+      root,
+      workspace,
+      ui,
+      toolName: "task",
+      parameters: Type.Object({ agent: Type.String(), task: Type.String() }),
+    })
+    dispose = harness.dispose
+    await expect(
+      harness.wrapped.execute("call-bmad-guard", { agent: "bmad-qa", task: "hi" }),
+    ).rejects.toThrow("BMAD task wrapper blocked")
+    expect(harness.executed).toHaveLength(0)
+  } finally {
+    dispose()
+    setAgentDir(previousAgentDir)
+    await rm(root, { recursive: true, force: true })
+  }
+})

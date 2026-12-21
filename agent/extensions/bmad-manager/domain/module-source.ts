@@ -1,5 +1,19 @@
 export const BMAD_REPOSITORY = "bmad-code-org/BMAD-METHOD"
 
+export type ModulePin = {
+  tag: string
+  commit: string
+}
+
+// Tracked source pins for clean-checkout reproducibility. The gitignored root
+// skills-lock.json is not a source pin; only entries here are authoritative.
+const PINNED_MODULE_REFS: Record<string, ModulePin> = {
+  "bmad-code-org/bmad-method-test-architecture-enterprise/skills": {
+    tag: "v4.10.3",
+    commit: "c54253c304c812c7e6ac8a313378a526b019c73d",
+  },
+}
+
 export class BmadModuleSource {
   private constructor(
     readonly key: string,
@@ -8,6 +22,10 @@ export class BmadModuleSource {
     readonly sourcePath: string,
     readonly installerSelector: string,
   ) {}
+
+  get pinnedRef(): ModulePin | undefined {
+    return PINNED_MODULE_REFS[this.key]
+  }
 
   static parse(selector: string): BmadModuleSource {
     const trimmed = selector.trim()
