@@ -136,6 +136,7 @@ const createGuardHarness = async (options: {
 
     return {
       wrapped: new ExtensionToolWrapper(githubTool, runner),
+      runner,
       executed,
       dispose: () => authStorage.close(),
     }
@@ -252,7 +253,7 @@ test("blocks pr_create on a clean topic branch when the exact-target confirmatio
       {
         kind: "confirm",
         title: "BMAD Steward: authorize remote PR operation",
-        message: "Create a pull request in acme/widgets, from feature-widget into main; title: Add widget support.",
+        message: "Create a pull request in acme/widgets; from feature-widget into main; title: Add widget support.",
       },
     ])
   } finally {
@@ -279,7 +280,7 @@ test("confirms the exact repository and branches before executing pr_create on a
       {
         kind: "confirm",
         title: "BMAD Steward: authorize remote PR operation",
-        message: "Create a pull request in acme/widgets, from feature-widget into main; title: Add widget support.",
+        message: "Create a pull request in acme/widgets; from feature-widget into main; title: Add widget support.",
       },
     ])
   } finally {
@@ -359,6 +360,7 @@ test("blocks pr_push on a clean topic branch when the exact-target confirmation 
   let dispose = () => {}
   try {
     const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
     const { ui, dialogs } = createScriptedUI({ confirm: [false] })
     const harness = await createGuardHarness({ root, workspace, ui })
@@ -373,7 +375,7 @@ test("blocks pr_push on a clean topic branch when the exact-target confirmation 
       {
         kind: "confirm",
         title: "BMAD Steward: authorize remote PR operation",
-        message: `Push local branch feature-widget to github.com/acme/widgets (${REPO_ORIGIN}, branch feature-widget-remote).`,
+        message: `Push local branch feature-widget; to github.com/acme/widgets (origin, branch feature-widget-remote).`,
       },
     ])
   } finally {
@@ -387,6 +389,7 @@ test("confirms the exact branch, remote, and head ref before executing pr_push o
   let dispose = () => {}
   try {
     const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
     const { ui, dialogs } = createScriptedUI({ confirm: [true] })
     const harness = await createGuardHarness({ root, workspace, ui })
@@ -401,7 +404,7 @@ test("confirms the exact branch, remote, and head ref before executing pr_push o
       {
         kind: "confirm",
         title: "BMAD Steward: authorize remote PR operation",
-        message: `Push local branch feature-widget to github.com/acme/widgets (${REPO_ORIGIN}, branch feature-widget-remote).`,
+        message: `Push local branch feature-widget; to github.com/acme/widgets (origin, branch feature-widget-remote).`,
       },
     ])
   } finally {
@@ -466,7 +469,7 @@ test("prompts for dirty repository paths and proceeds only after proceed plus ex
     expect(confirmDialog).toEqual({
       kind: "confirm",
       title: "BMAD Steward: authorize remote PR operation",
-      message: "Create a pull request in github.com/acme/widgets, from feature-widget into main; title: Dirty tree PR.",
+      message: "Create a pull request in github.com/acme/widgets; from feature-widget into main; title: Dirty tree PR.",
     })
   } finally {
     dispose()
@@ -503,6 +506,7 @@ test("blocks a dirty repository pr_push when Steward selects stop or dismisses t
   let dispose = () => {}
   try {
     const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
     await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
     const { ui, dialogs } = createScriptedUI({ select: ["stop", undefined], confirm: [true, true] })
@@ -589,6 +593,7 @@ test("serializes overlapping supported PR operations for the same repository unt
   let dispose = () => {}
   try {
     const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
     const { ui, dialogs } = createScriptedUI({ confirm: [true, true, true] })
     const { promise: firstStarted, resolve: markFirstStarted } = Promise.withResolvers<void>()
@@ -629,6 +634,183 @@ test("serializes overlapping supported PR operations for the same repository unt
     })
     expect(harness.executed.map(call => call.toolCallId)).toEqual(["call-create-1", "call-push-3"])
     expect(dialogs.filter(dialog => dialog.kind === "confirm")).toHaveLength(3)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("releases an acquired lock through tool_execution_end when no tool_result or approval resolution occurs", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
+    const { ui, dialogs } = createScriptedUI({ confirm: [true, true] })
+    const { promise: firstStarted, resolve: markFirstStarted } = Promise.withResolvers<void>()
+    const { promise: releaseFirst, resolve: resolveFirst } = Promise.withResolvers<void>()
+    const harness = await createGuardHarness({
+      root,
+      workspace,
+      ui,
+      onExecute: async toolCallId => {
+        if (toolCallId === "call-create-1") {
+          markFirstStarted()
+          await releaseFirst
+        }
+      },
+    })
+    dispose = harness.dispose
+
+    const first = harness.wrapped.execute("call-create-1", {
+      op: "pr_create",
+      head: TOPIC_BRANCH,
+      base: "main",
+      title: "First PR",
+    })
+    await firstStarted
+
+    await harness.runner.emit({
+      type: "tool_execution_end",
+      toolCallId: "call-create-1",
+      toolName: "github",
+      result: { content: [{ type: "text", text: "ok" }] },
+      isError: false,
+    })
+
+    // Issue the second operation BEFORE resolving/awaiting the first, so the
+    // lock is only released by tool_execution_end (not by tool_result or
+    // approval resolution). It must reach the executor/confirmation path.
+    const second = harness.wrapped.execute("call-push-2", { op: "pr_push" })
+    await expect(second).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    // The second operation reached the executor (and its confirmation dialog),
+    // proving tool_execution_end released the lock while the first was pending.
+    expect(harness.executed.map(call => call.toolCallId)).toContain("call-push-2")
+    expect(dialogs.filter(dialog => dialog.kind === "confirm")).toHaveLength(2)
+
+    resolveFirst()
+    await expect(first).resolves.toEqual({ content: [{ type: "text", text: "ok" }] })
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("resolves a supplied pr to the exact pr-<number> branch target for pr_push", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", "branch.pr-42.pushRemote", "origin"])
+    runGit(workspace, ["config", "branch.pr-42.ompPrHeadRef", "pr-42-remote"])
+    const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = { op: "pr_push", pr: "https://github.com/acme/widgets/pull/42" }
+
+    await expect(harness.wrapped.execute("call-pr-push-pr-target", input)).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    expect(harness.executed).toEqual([{ toolCallId: "call-pr-push-pr-target", params: input }])
+    expect(dialogs).toEqual([
+      {
+        kind: "confirm",
+        title: "BMAD Steward: authorize remote PR operation",
+        message: "Push local branch pr-42; to github.com/acme/widgets (origin, branch pr-42-remote); pr: \"https://github.com/acme/widgets/pull/42\".",
+      },
+    ])
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("blocks pr_push when a supplied pr cannot resolve to a branch target before confirmation or executor", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+
+    await expect(harness.wrapped.execute("call-pr-push-unresolved-pr", { op: "pr_push", pr: "not-a-pr" })).rejects.toThrow(
+      "Blocked pr_push: the exact repository and target could not be resolved.",
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(0)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("discloses materially effectful forwarded fields when authorizing pr_create", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    const { ui, dialogs } = createScriptedUI({ confirm: [false] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = {
+      op: "pr_create",
+      repo: "acme/widgets",
+      head: TOPIC_BRANCH,
+      base: "main",
+      title: "Add widget support",
+      reviewer: ["alice"],
+      assignee: "bob",
+      label: ["bug", "urgent"],
+      draft: true,
+      body: "hello",
+      fill: true,
+    }
+
+    await expect(harness.wrapped.execute("call-pr-create-fields", input)).rejects.toThrow(
+      "Steward did not authorize pr_create.",
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toEqual([
+      {
+        kind: "confirm",
+        title: "BMAD Steward: authorize remote PR operation",
+        message:
+          'Create a pull request in acme/widgets; from feature-widget into main; title: Add widget support; fill: true; draft: true; body: supplied (5 chars) "hello"; reviewer: alice; assignee: bob; label: bug, urgent.',
+      },
+    ])
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("discloses forceWithLease when authorizing pr_push", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
+    const { ui, dialogs } = createScriptedUI({ confirm: [false] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = { op: "pr_push", forceWithLease: true }
+
+    await expect(harness.wrapped.execute("call-pr-push-force", input)).rejects.toThrow(
+      "Steward did not authorize pr_push.",
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toEqual([
+      {
+        kind: "confirm",
+        title: "BMAD Steward: authorize remote PR operation",
+        message: "Push local branch feature-widget; to github.com/acme/widgets (origin, branch feature-widget-remote); forceWithLease: true.",
+      },
+    ])
   } finally {
     dispose()
     await rm(root, { recursive: true, force: true })

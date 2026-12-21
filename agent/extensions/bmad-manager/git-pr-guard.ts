@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent"
 
-const SUPPORTED_PR_OPERATIONS = new Set(["pr_create", "pr_update", "pr_push"])
-const DEFAULT_BRANCH_NAMES = new Set(["main", "master", "trunk"])
+const SUPPORTED_PR_OPERATIONS: Record<string, true> = { pr_create: true, pr_update: true, pr_push: true }
+const DEFAULT_BRANCH_NAMES: Record<string, true> = { main: true, master: true, trunk: true }
 
 type GitState =
   | { kind: "clean"; root: string; branch: string; repository: string; defaultBranch: string }
@@ -28,6 +28,28 @@ function safeText(value: unknown): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 240)
 }
 
+function formatFieldValue(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(safeText(value))
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return JSON.stringify(value)
+  if (Array.isArray(value)) {
+    const items = value.map(item => {
+      if (typeof item === "string") return safeText(item)
+      if (typeof item === "number" || typeof item === "boolean" || item === null) return JSON.stringify(item)
+      if (item && typeof item === "object") return JSON.stringify(item)
+      return String(item)
+    })
+    return items.length > 0 ? `[${items.join(", ")}]` : "[]"
+  }
+  if (value && typeof value === "object") {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return "[unserializable object]"
+    }
+  }
+  return String(value)
+}
+
 function readGitState(cwd: string): GitState {
   const root = runGit(cwd, ["rev-parse", "--show-toplevel"])
   const branch = runGit(cwd, ["branch", "--show-current"])
@@ -37,7 +59,7 @@ function readGitState(cwd: string): GitState {
   const configuredDefault = defaultRef?.replace(/^refs\/remotes\/origin\//, "")
   const conventional = ["main", "master", "trunk"].filter(name => runGit(root, ["show-ref", "--verify", `refs/heads/${name}`]) !== undefined)
   const defaultBranch = configuredDefault || (conventional.length === 1 ? conventional[0] : undefined)
-  if (DEFAULT_BRANCH_NAMES.has(branch) || (defaultBranch !== undefined && branch === defaultBranch)) {
+  if (DEFAULT_BRANCH_NAMES[branch] || (defaultBranch !== undefined && branch === defaultBranch)) {
     const origin = runGit(root, ["remote", "get-url", "origin"])
     return { kind: "default", root, branch, repository: origin ? repositoryFromRemote(origin) || "" : "" }
   }
@@ -56,17 +78,31 @@ function readGitState(cwd: string): GitState {
   return { kind: "clean", root, branch, repository, defaultBranch }
 }
 
-function remoteForBranch(root: string, branch: string): string | undefined {
-  const configured = runGit(root, ["config", "--get", `branch.${branch}.pushRemote`])
-    || runGit(root, ["config", "--get", "remote.pushDefault"])
+function pushRemoteForBranch(root: string, branch: string): { name: string; url: string } | undefined {
+  const name = runGit(root, ["config", "--get", `branch.${branch}.pushRemote`])
     || runGit(root, ["config", "--get", `branch.${branch}.remote`])
-    || "origin"
-  return runGit(root, ["remote", "get-url", configured])
+  if (!name) return undefined
+  const url = runGit(root, ["remote", "get-url", name])
+  if (!url) return undefined
+  return { name, url }
 }
 
 function pullRequestRepository(pr: string): string | undefined {
   const match = pr.match(/^(?:https?:\/\/)?([^/]+)\/([^/]+)\/([^/]+)\/pull\/\d+(?:[/?#].*)?$/i)
   return match ? `${match[1].toLowerCase()}/${match[2]}/${match[3]}` : undefined
+}
+
+function pullRequestNumber(pr: string): string | undefined {
+  const match = pr.match(/^(?:https?:\/\/)?([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i)
+  return match?.[4]
+}
+
+function prCheckoutBranchName(pr: unknown): string | undefined {
+  const refs = Array.isArray(pr) ? pr : typeof pr === "string" ? [pr] : []
+  const ref = refs.map(value => safeText(value)).find(Boolean)
+  if (!ref) return undefined
+  const number = /^#?(\d+)$/.exec(ref)?.[1] ?? pullRequestNumber(ref)
+  return number ? `pr-${number}` : undefined
 }
 
 function operationDescription(
@@ -80,9 +116,26 @@ function operationDescription(
     const head = safeText(input.head) || state.branch
     const base = safeText(input.base) || state.defaultBranch
     const title = safeText(input.title) || (input.fill === true ? "title/body from GitHub metadata" : "unspecified title")
+    const details: string[] = [`from ${head} into ${base}`, `title: ${title}`]
+    if (input.fill !== undefined) details.push(`fill: ${input.fill === true}`)
+    if (input.draft !== undefined) details.push(`draft: ${input.draft === true}`)
+    if (input.body !== undefined) {
+      const body = typeof input.body === "string" ? input.body : ""
+      details.push(`body: supplied (${body.length} chars)${body.length > 0 ? ` ${JSON.stringify(safeText(body))}` : ""}`)
+    }
+    for (const key of ["reviewer", "assignee", "label"] as const) {
+      if (input[key] === undefined) continue
+      const values = Array.isArray(input[key]) ? (input[key] as unknown[]).map(value => safeText(value)).filter(Boolean) : [safeText(input[key])]
+      details.push(`${key}: ${values.length > 0 ? values.join(", ") : "(empty)"}`)
+    }
+    const handled: Record<string, true> = { op: true, repo: true, head: true, base: true, title: true, fill: true, draft: true, body: true, reviewer: true, assignee: true, label: true }
+    for (const [key, value] of Object.entries(input)) {
+      if (handled[key] || value === undefined) continue
+      details.push(`${key}: ${formatFieldValue(value)}`)
+    }
     return {
       repository,
-      text: `Create a pull request in ${repository}, from ${head} into ${base}; title: ${title}.`,
+      text: `Create a pull request in ${repository}; ${details.join("; ")}.`,
     }
   }
   if (op === "pr_update") {
@@ -101,36 +154,51 @@ function operationDescription(
       text: `Update pull request ${pr} in ${targetRepository}; changes: ${changes}.`,
     }
   }
-  const branch = safeText(input.branch) || state.branch
-  const remote = remoteForBranch(state.root, branch)
-  const remoteRepository = remote ? repositoryFromRemote(remote) : undefined
+  const explicitBranch = safeText(input.branch)
+  const branchFromPr = explicitBranch ? undefined : prCheckoutBranchName(input.pr)
+  if (!explicitBranch && input.pr !== undefined && !branchFromPr) return undefined
+  const branch = explicitBranch || branchFromPr || state.branch
+  const remote = pushRemoteForBranch(state.root, branch)
+  const remoteRepository = remote ? repositoryFromRemote(remote.url) : undefined
   const headRef = runGit(state.root, ["config", "--get", `branch.${branch}.ompPrHeadRef`])
   if (!remote || !remoteRepository || !headRef) return undefined
+  const details = [`local branch ${branch}`, `to ${remoteRepository} (${remote.name}, branch ${headRef})`]
+  if (input.forceWithLease !== undefined) details.push(`forceWithLease: ${input.forceWithLease === true}`)
+  if (input.pr !== undefined) details.push(`pr: ${formatFieldValue(input.pr)}`)
+  const handled: Record<string, true> = { op: true, branch: true, pr: true, forceWithLease: true }
+  for (const [key, value] of Object.entries(input)) {
+    if (handled[key] || value === undefined) continue
+    details.push(`${key}: ${formatFieldValue(value)}`)
+  }
   return {
     repository: remoteRepository,
-    text: `Push local branch ${branch} to ${remoteRepository} (${remote}, branch ${headRef}).`,
+    text: `Push ${details.join("; ")}.`,
   }
 }
 
-function makeRepositoryLock() {
-  const heldByRepository = new Map<string, string>()
-  const heldByCall = new Map<string, string>()
-
-  return {
-    acquire(repository: string, toolCallId: string): boolean {
-      if (heldByRepository.has(repository)) return false
-      heldByRepository.set(repository, toolCallId)
-      heldByCall.set(toolCallId, repository)
-      return true
-    },
-    release(toolCallId: string) {
-      const repository = heldByCall.get(toolCallId)
-      if (!repository) return
-      if (heldByRepository.get(repository) === toolCallId) heldByRepository.delete(repository)
-      heldByCall.delete(toolCallId)
-    },
-  }
-}
+ function makeRepositoryLock() {
+   const heldByRepository = new Map<string, string>()
+   const heldByCall = new Map<string, string>()
+ 
+   return {
+     acquire(repository: string, toolCallId: string): boolean {
+       if (heldByRepository.has(repository)) return false
+       heldByRepository.set(repository, toolCallId)
+       heldByCall.set(toolCallId, repository)
+       return true
+     },
+     release(toolCallId: string) {
+       const repository = heldByCall.get(toolCallId)
+       if (!repository) return
+       if (heldByRepository.get(repository) === toolCallId) heldByRepository.delete(repository)
+       heldByCall.delete(toolCallId)
+     },
+     releaseAll() {
+       heldByRepository.clear()
+       heldByCall.clear()
+     },
+   }
+ }
 
 function lockTarget(explicitRepo: string, localRepository: string): string {
   if (!explicitRepo) return localRepository.toLowerCase()
@@ -152,7 +220,7 @@ export function registerGitHubPrGuard(pi: ExtensionAPI): void {
     if (event.toolName !== "github") return
     const input = event.input as Record<string, unknown>
     const op = typeof input.op === "string" ? input.op : ""
-    if (!SUPPORTED_PR_OPERATIONS.has(op)) return
+    if (!SUPPORTED_PR_OPERATIONS[op]) return
 
     const state = readGitState(ctx.cwd)
     if (state.kind === "default") {
@@ -193,11 +261,19 @@ export function registerGitHubPrGuard(pi: ExtensionAPI): void {
     }
   })
 
-  pi.on("tool_result", event => {
-    locks.release(event.toolCallId)
-  })
-
-  pi.on("tool_approval_resolved", event => {
-    if (!event.approved) locks.release(event.toolCallId)
-  })
-}
+   pi.on("tool_result", event => {
+     locks.release(event.toolCallId)
+   })
+ 
+   pi.on("tool_execution_end", event => {
+     locks.release(event.toolCallId)
+   })
+ 
+   pi.on("tool_approval_resolved", event => {
+     if (!event.approved) locks.release(event.toolCallId)
+   })
+ 
+   pi.on("session_shutdown", () => {
+     locks.releaseAll()
+   })
+ }
