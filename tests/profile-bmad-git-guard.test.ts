@@ -816,3 +816,123 @@ test("discloses forceWithLease when authorizing pr_push", async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("does not treat the legal branch name constructor as a default branch", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["checkout", "-b", "constructor"])
+    runGit(workspace, ["config", "branch.constructor.pushRemote", "origin"])
+    runGit(workspace, ["config", "branch.constructor.ompPrHeadRef", "constructor-remote"])
+    const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = { op: "pr_push" }
+    await expect(harness.wrapped.execute("call-constructor-branch", input)).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    expect(dialogs).toHaveLength(1)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("does not trigger guard confirmation for the unsupported operation name constructor", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    const { ui, dialogs } = createScriptedUI({})
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    await expect(harness.wrapped.execute("call-constructor-op", { op: "constructor" })).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    expect(harness.executed).toEqual([{ toolCallId: "call-constructor-op", params: { op: "constructor" } }])
+    expect(dialogs).toHaveLength(0)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+for (const pr of ["http://github.com/acme/widgets/pull/42", "acme/widgets/pull/42", "https://github.com/acme/widgets/pull/42?x=1"]) {
+  test(`blocks malformed PR form ${pr} for pr_push`, async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+    let dispose = () => {}
+    try {
+      const workspace = await setupTopicRepository(root)
+      runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
+      runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
+      runGit(workspace, ["config", "branch.pr-42.pushRemote", "origin"])
+      runGit(workspace, ["config", "branch.pr-42.ompPrHeadRef", "pr-42-remote"])
+      const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+      const harness = await createGuardHarness({ root, workspace, ui })
+      dispose = harness.dispose
+      await expect(harness.wrapped.execute("call-malformed-pr", { op: "pr_push", pr })).rejects.toThrow(
+        "Blocked pr_push: the exact repository and target could not be resolved.",
+      )
+      expect(harness.executed).toHaveLength(0)
+      expect(dialogs).toHaveLength(0)
+    } finally {
+      dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+}
+
+test("authorizes pr_update for a valid external PR URL, naming its parsed repository", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = {
+      op: "pr_update",
+      pr: "https://github.com/other/widgets/pull/42",
+    }
+    await expect(harness.wrapped.execute("call-pr-update-external", input)).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    expect(harness.executed).toEqual([{ toolCallId: "call-pr-update-external", params: input }])
+    expect(dialogs).toEqual([
+      {
+        kind: "confirm",
+        title: "BMAD Steward: authorize remote PR operation",
+        message:
+          "Update pull request https://github.com/other/widgets/pull/42 in github.com/other/widgets; changes: unspecified changes.",
+      },
+    ])
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+for (const pr of ["http://github.com/other/widgets/pull/42", "https://github.com/other/widgets/pull/42?x=1"]) {
+  test(`blocks malformed PR URL form ${pr} for pr_update`, async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+    let dispose = () => {}
+    try {
+      const workspace = await setupTopicRepository(root)
+      const { ui, dialogs } = createScriptedUI({ confirm: [true] })
+      const harness = await createGuardHarness({ root, workspace, ui })
+      dispose = harness.dispose
+      await expect(
+        harness.wrapped.execute("call-malformed-pr-update", {
+          op: "pr_update",
+          pr,
+        }),
+      ).rejects.toThrow("Blocked pr_update: the exact repository and target could not be resolved.")
+      expect(harness.executed).toHaveLength(0)
+      expect(dialogs).toHaveLength(0)
+    } finally {
+      dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+}

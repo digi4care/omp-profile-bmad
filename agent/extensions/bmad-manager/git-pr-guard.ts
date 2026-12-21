@@ -59,7 +59,7 @@ function readGitState(cwd: string): GitState {
   const configuredDefault = defaultRef?.replace(/^refs\/remotes\/origin\//, "")
   const conventional = ["main", "master", "trunk"].filter(name => runGit(root, ["show-ref", "--verify", `refs/heads/${name}`]) !== undefined)
   const defaultBranch = configuredDefault || (conventional.length === 1 ? conventional[0] : undefined)
-  if (DEFAULT_BRANCH_NAMES[branch] || (defaultBranch !== undefined && branch === defaultBranch)) {
+  if (Object.hasOwn(DEFAULT_BRANCH_NAMES, branch) || (defaultBranch !== undefined && branch === defaultBranch)) {
     const origin = runGit(root, ["remote", "get-url", "origin"])
     return { kind: "default", root, branch, repository: origin ? repositoryFromRemote(origin) || "" : "" }
   }
@@ -87,19 +87,22 @@ function pushRemoteForBranch(root: string, branch: string): { name: string; url:
   return { name, url }
 }
 
+const PULL_REQUEST_URL_PATTERN = /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/pull\/(\d+)(?:\/.*)?$/
+
 function pullRequestRepository(pr: string): string | undefined {
-  const match = pr.match(/^(?:https?:\/\/)?([^/]+)\/([^/]+)\/([^/]+)\/pull\/\d+(?:[/?#].*)?$/i)
-  return match ? `${match[1].toLowerCase()}/${match[2]}/${match[3]}` : undefined
+  const match = pr.trim().match(PULL_REQUEST_URL_PATTERN)
+  if (!match) return undefined
+  return `${match[1].toLowerCase()}/${match[2].toLowerCase()}`
 }
 
 function pullRequestNumber(pr: string): string | undefined {
-  const match = pr.match(/^(?:https?:\/\/)?([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i)
-  return match?.[4]
+  const match = pr.trim().match(PULL_REQUEST_URL_PATTERN)
+  return match?.[3]
 }
 
 function prCheckoutBranchName(pr: unknown): string | undefined {
   const refs = Array.isArray(pr) ? pr : typeof pr === "string" ? [pr] : []
-  const ref = refs.map(value => safeText(value)).find(Boolean)
+  const ref = refs.map(value => (typeof value === "string" ? value.trim() : "")).find(Boolean)
   if (!ref) return undefined
   const number = /^#?(\d+)$/.exec(ref)?.[1] ?? pullRequestNumber(ref)
   return number ? `pr-${number}` : undefined
@@ -139,9 +142,11 @@ function operationDescription(
     }
   }
   if (op === "pr_update") {
-    const pr = safeText(input.pr)
+    const pr = typeof input.pr === "string" ? input.pr.trim() : ""
     if (!pr) return undefined
     const prRepository = pullRequestRepository(pr)
+    const prUrlLike = /^https?:\/\//i.test(pr) || pr.includes("/pull/")
+    if (prUrlLike && !prRepository) return undefined
     if (prRepository && explicitRepo && lockTarget(explicitRepo, state.repository) !== lockTarget(prRepository, state.repository)) {
       return undefined
     }
@@ -151,7 +156,7 @@ function operationDescription(
       .join(", ") || "unspecified changes"
     return {
       repository: targetRepository,
-      text: `Update pull request ${pr} in ${targetRepository}; changes: ${changes}.`,
+      text: `Update pull request ${safeText(pr)} in ${targetRepository}; changes: ${changes}.`,
     }
   }
   const explicitBranch = safeText(input.branch)
@@ -220,7 +225,7 @@ export function registerGitHubPrGuard(pi: ExtensionAPI): void {
     if (event.toolName !== "github") return
     const input = event.input as Record<string, unknown>
     const op = typeof input.op === "string" ? input.op : ""
-    if (!SUPPORTED_PR_OPERATIONS[op]) return
+    if (!Object.hasOwn(SUPPORTED_PR_OPERATIONS, op)) return
 
     const state = readGitState(ctx.cwd)
     if (state.kind === "default") {

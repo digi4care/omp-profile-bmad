@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test tests/profile-bmad-git-guard.test.ts"
+    "test:guard": "bun test tests/profile-bmad-git-guard.test.ts"
   },
   "devDependencies": {
     "@oh-my-pi/pi-coding-agent": "19.8.6"
