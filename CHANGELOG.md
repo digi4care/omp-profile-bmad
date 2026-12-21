@@ -1,5 +1,44 @@
 # Changelog
 
+## [4.4.0] - 2026-12-20
+
+### Added
+
+- Add a profile-extension guard in `bmad-manager` for direct structured
+  `github` tool calls (`pr_create`, `pr_update`, and `pr_push`) that blocks
+  default-branch (`main`/`master`/`trunk` or resolved default) and
+  ambiguous-repository/target calls before the executor runs.
+- Prompt synchronously on dirty or untracked state with `proceed`, `isolate`
+  (currently stops the call), or `stop`, and require an interactive exact-target
+  confirmation for every supported PR write; calls without UI or without
+  confirmation are blocked, and overlapping supported PR calls per repository
+  are serialized until `tool_result`.
+- Document the guard's narrow boundary and explicit bypasses (direct Git/`gh`
+  or Bash/eval/commit writes, selective-commit attribution, user bang commands,
+  extension/MCP subprocesses, other GitHub operations, and OMP internal
+  isolated-task apply-back) without claiming the general Git policy or commits
+  are hard-gated.
+
+## [4.3.0] - 2026-12-20
+
+### Added
+
+- Add a canonical Git preflight, read-only Git Steward (`proceed`/`isolate`/`stop`),
+  and closeout contract for primary and delegated file-writing workers, and bind
+  authorized BMAD code work to `github-workflow` without bypassing BMAD scope or
+  approval gates.
+- Add a sequential single-writer policy: authorized task/feature branches (never
+  the default branch), one reused worktree and one active task/PR per feature,
+  and version-pinned OMP 19.8.6 opt-in task-isolation semantics.
+- Add story/epic lifecycle gates that distinguish `built`, `done`, and epic
+  closure; require proportionate checks and review before a selective, explicitly
+  authorized local commit; and require separate explicit authorization for push,
+  PR creation/updates, and merge, reusing the same authorized PR for retested
+  review fixes.
+- Route Murat only for high-risk, test-architecture, NFR, or traceability work
+  and Clio only for creative/non-code work, leaving routine stories on the core
+  route and product UX with Sally.
+
 ## [4.2.0] - 2026-12-15
 
 ### Added

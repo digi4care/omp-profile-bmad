@@ -1,0 +1,11 @@
+{
+  "name": "omp-profile-bmad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:guard": "bun test tests/profile-bmad-git-guard.test.ts"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-coding-agent": "19.8.6"
+  }
+}
