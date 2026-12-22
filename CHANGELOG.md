@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.5.0] - 2026-12-21
+
+### Added
+
+- Add the approved BMAD agent harness design: seven namespaced `bmad-*`
+  task-agent wrappers (`bmad-analyst`, `bmad-pm`, `bmad-po`, `bmad-architect`,
+  `bmad-dev`, `bmad-ux-designer`, `bmad-qa`) under the profile `agent/agents/`,
+  each autoloading the canonical BMAD persona skill rather than copied prompt
+  text; BMAD main dispatches persona work through `task.agent` while OMP
+  built-in agents remain available and unchanged.
+- Require persona wrappers to fail visibly with a clear install hint when a
+  required BMAD skill (such as `bmad-tea`) is missing, instead of silently
+  running without persona content (OMP otherwise ignores unknown
+  `autoloadSkills` names).
+- Carry a tracked TEA source pin in the BMAD manager: the official TEA
+  repository source selector resolves to the exact tag `v4.10.3` and commit
+  `c54253c304c812c7e6ac8a313378a526b019c73d`; a clean fresh runtime install
+  from that pin is not yet verified, as a prerequisite for the QA persona
+  wrapper.
+
 ## [4.4.0] - 2026-12-20
 
 ### Added

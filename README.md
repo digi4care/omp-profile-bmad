@@ -12,7 +12,7 @@ Describe your goal naturally. When the installed BMad Core Tools are present, th
 
 - **Main OMP agent:** follows the installed BMad router and coordinates the selected skills, project state, and OMP execution capabilities.
 - **Native OMP Advisor:** an independent, read-only turn reviewer configured by `agent/config.yml` and `agent/WATCHDOG.yml`. It can recommend `/bmad:status` or `/bmad:resume` when useful, but cannot run them, route instead of the primary agent, execute project work, or approve actions.
-- **OMP task workers:** this profile defines no custom task-agent roster. The primary agent may use native OMP task agents for independent or parallel execution when the selected BMad route benefits; these workers are not BMad persona skills.
+- **OMP task workers:** this profile defines seven namespaced BMAD task-agent wrappers for the analyst, PM, PO, architect, dev, UX designer, and QA/TEA personas. The main agent selects them via OMP `task.agent` when the BMad route benefits from persona-specific delegation; these workers are not BMad persona skills. The native OMP task agents remain available and are not replaced.
 
 The native Advisor is enabled by default (`advisor.enabled: true` in `agent/config.yml`). Use `/advisor status` to check it, or `/advisor off` to disable it for the current session. A new OMP session returns to the profile's default-on setting; `omp --advisor` explicitly enables it at startup. The Advisor controls are not prerequisites for normal BMAD chat routing.
 

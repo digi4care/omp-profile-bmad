@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os"
 import path from "node:path"
 import { BMAD_REPOSITORY, type BmadModuleSource } from "../agent/extensions/bmad-manager/domain/module-source.ts"
+import { BmadModuleSource as BmadModuleSourceCtor } from "../agent/extensions/bmad-manager/domain/module-source.ts"
 import {
   BmadModuleManager,
   type BmadModuleManagerDependencies,
@@ -393,4 +394,38 @@ test("lists current BMAD modules without imposing a selector allowlist", async (
   expect(message).toContain("Game Dev Studio (GDS)")
   expect(message).toContain("v6.12")
   expect(message.toLowerCase()).toContain("not an allowlist")
+})
+
+
+test("TEA tracked pin resolves to v4.10.3 through injected no-network seam while unpinned resolves latest", async () => {
+  const agentDir = await makeAgentDir()
+  const teaSelector = "bmad-code-org/bmad-method-test-architecture-enterprise/skills"
+  const teaSource = BmadModuleSourceCtor.parse(teaSelector)
+  expect(teaSource.pinnedRef).toEqual({
+    tag: "v4.10.3",
+    commit: "c54253c304c812c7e6ac8a313378a526b019c73d",
+  })
+
+  const recordedTags: { source: string; tag: string; commit: string }[] = []
+  const base = fakeDependencies(() => "v2.0.0")
+  const deps: BmadModuleManagerDependencies = {
+    ...base,
+    runInstaller: async (directory, sources, moduleTags, coreTag) => {
+      for (let i = 0; i < sources.length; i++) {
+        recordedTags.push({ source: sources[i].key, tag: moduleTags[i].tag, commit: moduleTags[i].commit })
+      }
+      return base.runInstaller!(directory, sources, moduleTags, coreTag)
+    },
+  }
+  const manager = new BmadModuleManager(deps)
+  const unpinnedSource = BmadModuleSourceCtor.parse("owner/repo/other")
+  await manager.install(agentDir, [teaSource, unpinnedSource])
+  const teaRecord = recordedTags.find(r => r.source === teaSource.key)
+  const unpinnedRecord = recordedTags.find(r => r.source === unpinnedSource.key)
+  expect(teaRecord).toEqual({
+    source: teaSource.key,
+    tag: "v4.10.3",
+    commit: "c54253c304c812c7e6ac8a313378a526b019c73d",
+  })
+  expect(unpinnedRecord?.tag).toBe("v2.0.0")
 })

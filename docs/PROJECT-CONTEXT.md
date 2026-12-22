@@ -1,6 +1,6 @@
 # Project context: BMAD profile
 
-**Read this before changing the profile's BMAD integration.** Status: 2026-12-06.
+**Read this before changing the profile's BMAD integration.** Status: 2026-12-21.
 This file records package scope, repository boundaries, verification, and known
 limits. The bmad-ui application is maintained separately.
 
@@ -17,6 +17,40 @@ The extension has one entrypoint at
 Command adaptation, lifecycle coordination, module identity, and upstream
 adapters live under that same extension directory. Preserve that boundary;
 share code within the extension rather than adding a second profile extension.
+
+## Clarified direction (2026-12-21): agent harness
+
+The confirmed product objective is a true BMAD profile/harness: the BMAD
+persona skills dispatched as OMP task agents through `task.agent`, with BMAD
+main as dispatcher. **Design approved 2026-12-21:** seven namespaced `bmad-*`
+wrappers (`bmad-analyst`, `bmad-pm`, `bmad-po`, `bmad-architect`, `bmad-dev`,
+`bmad-ux-designer`, `bmad-qa`) under the profile `agent/agents/`, each
+autoloading the canonical BMAD persona skill; BMAD main dispatches through
+`task.agent`; OMP built-ins are preserved; missing persona skills must fail
+visibly with an install hint; `bmad-tea` must be source-reproducible — the
+requirement stands and is **not yet satisfied**.
+**Implementation state:** partial evidence, not acceptance-complete. What is evidenced: the tracked file
+`agent/extensions/bmad-manager/domain/module-source.ts` pins the TEA
+source selector (`bmad-code-org/bmad-method-test-architecture-enterprise`) to
+the exact tag `v4.10.3` and commit
+`c54253c304c812c7e6ac8a313378a526b019c73d`, and manager staging consumes that
+`pinnedRef`; QA's focused manager test for the pin passed. The local generated
+`skills-lock.json` (which pins `bmad-tea` at the same commit,
+`skillPath` `skills/bmad-tea/SKILL.md`, tracked hash) remains
+gitignored/untracked working-tree state and is **not** the source of truth.
+Whether a clean fresh install from the tracked pin produces the locked
+TEA entries remains unverified. OMP discovery/selection/rules focused test execution is no longer blocked: QA's final focused suite passed 58/0 across
+seven test files after switching to direct pinned OMP 19.8.6 source imports
+and a deterministic `getAgentDir`/`setAgentDir` setup. These focused tests
+and the install evidence below are partial implementation/test evidence
+only: no wrapper implementation completion is claimed, the approved
+all-seven acceptance scope and Bead .9 remain open, and TEA clean-source
+reproducibility remains unverified. The Git guardrails work is supporting
+infrastructure, not completion of the harness objective. The local
+`omp-profile install --config-merge` only updated the profile package itself
+and reports status healthy/up to date at 4.5.0. The approved design, its risks, and the resolved decisions are
+recorded in
+[`docs/research/omp-bmad-agent-harness-design-20261221.md`](research/omp-bmad-agent-harness-design-20261221.md).
 
 ## Repository boundaries
 
