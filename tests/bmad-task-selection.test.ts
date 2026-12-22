@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { getAgentDir, setAgentDir } from "@oh-my-pi/pi-utils/dirs"
-import { discoverAgents, getAgent } from "../node_modules/@oh-my-pi/pi-coding-agent/src/task/discovery.ts"
+import { discoverAgents, getAgent } from "@oh-my-pi/pi-coding-agent/task"
 
 const wrappers = [
   "bmad-analyst",

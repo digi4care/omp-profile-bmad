@@ -38,7 +38,7 @@ function asNonEmptyString(value: unknown): string | undefined {
 }
 
 export function isBmadTaskWrapperName(value: unknown): value is BmadTaskWrapperName {
-  return typeof value === "string" && Object.hasOwn(BMAD_TASK_WRAPPER_SKILLS, value)
+  return typeof value === "string" && Object.hasOwn(BMAD_TASK_WRAPPER_SKILLS, value.trim())
 }
 
 export function personaSkillPath(agentDir: string, skill: string): string {
@@ -52,9 +52,11 @@ export function getBmadTaskAgentRefs(input: unknown): BmadTaskAgentRef[] {
   const seen = new Set<BmadTaskWrapperName>()
 
   const add = (agent: unknown): void => {
-    if (!isBmadTaskWrapperName(agent) || seen.has(agent)) return
-    seen.add(agent)
-    refs.push({ agent, skill: BMAD_TASK_WRAPPER_SKILLS[agent] })
+    if (typeof agent !== "string") return
+    const name = agent.trim()
+    if (!isBmadTaskWrapperName(name) || seen.has(name)) return
+    seen.add(name)
+    refs.push({ agent: name, skill: BMAD_TASK_WRAPPER_SKILLS[name] })
   }
 
   add(input.agent)

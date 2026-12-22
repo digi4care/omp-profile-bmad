@@ -142,3 +142,21 @@ test("formatMissingPersonaSkillReason includes path and install hint", () => {
 test("personaSkillPath joins agentDir/skills/skill/SKILL.md", () => {
   expect(personaSkillPath("/a", "bmad-agent-dev")).toBe("/a/skills/bmad-agent-dev/SKILL.md")
 })
+
+test("whitespace-padded BMAD wrapper names are treated as the corresponding wrapper", () => {
+  for (const wrapper of wrappers) {
+    expect(isBmadTaskWrapperName(`  ${wrapper}  `)).toBe(true)
+  }
+})
+
+test("evaluateBmadTaskAgentGuard blocks padded wrapper with missing persona skill", async () => {
+  const agentDir = await mkdtemp(path.join(os.tmpdir(), "bmad-guard-"))
+  try {
+    const result = await evaluateBmadTaskAgentGuard({ agent: "  bmad-qa  " }, agentDir)
+    expect(result.block).toBe(true)
+    expect(result.missing).toHaveLength(1)
+    expect(result.missing[0]?.agent).toBe("bmad-qa")
+  } finally {
+    await rm(agentDir, { recursive: true, force: true })
+  }
+})

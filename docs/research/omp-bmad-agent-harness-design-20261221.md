@@ -3,9 +3,12 @@
 **Date:** 2026-12-21
 **Status:** Recording artifact — direction, gaps, and design decisions confirmed;
 the seven-wrapper namespaced design in §4 is **user-approved (2026-12-21)**.
-Implementation is a separate task: this document claims **no implementation
-state**, and nothing here is evidence that wrappers exist or work until
-Engineering/QA tests and install evidence say so.
+Implementation is a separate task: this document records **partial
+implementation/test evidence only** — the pinned TEA source selector, the
+passed focused pin test, and the 58/0 focused OMP discovery/selection/rules
+suite (see §7, §9). That evidence does not establish that wrappers exist or
+work: the all-seven acceptance scope (Bead .9) and clean-source TEA
+reproducibility remain **open and unverified**.
 
 ## 1. Purpose
 
@@ -46,7 +49,9 @@ therefore unmet.
 
 ## 3. OMP v19.8.6 facts (verified against docs/source)
 
-Source package version under study: **4.4.0**. Runtime facts below are from
+Source package version at the time of study: **4.4.0** (the profile package
+version on 2026-12-21; the package has since been bumped to 4.5.0 — see
+`docs/PROJECT-CONTEXT.md`). Runtime facts below are from
 OMP **v19.8.6** docs and source:
 
 - OMP supports task-agent markdown definitions under
@@ -210,8 +215,9 @@ implementation/QA concern, not a claim of this document.
 This document and the `docs/PROJECT-CONTEXT.md` link were the complete output
 of the recording task. It records direction and the now-approved design; the
 2026-12-21 decisions in §8 supersede the "pending" framing of earlier drafts.
-It asserts **no implementation state**: whether wrappers, dispatch, and
-fail-closed persona loading actually exist and pass must be evidenced by the
-separate Engineering/QA implementation task (acceptance tests in §9), not by
-this document. No install, commit, push, or PR action is authorized or
-performed by this document.
+It asserts **no acceptance completion**: the focused-test and install
+evidence recorded in §7 and §9 is partial, and whether wrappers, dispatch,
+and fail-closed persona loading actually exist and pass the all-seven
+acceptance scope must still be evidenced by the separate Engineering/QA
+implementation task (acceptance tests in §9). No install, commit, push, or
+PR action is authorized or performed by this document.

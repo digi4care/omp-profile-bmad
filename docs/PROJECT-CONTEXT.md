@@ -29,12 +29,8 @@ autoloading the canonical BMAD persona skill; BMAD main dispatches through
 `task.agent`; OMP built-ins are preserved; missing persona skills must fail
 visibly with an install hint; `bmad-tea` must be source-reproducible — the
 requirement stands and is **not yet satisfied**.
-**Implementation state:** not yet evidenced — no wrapper implementation is
-claimed complete until Engineering and QA supply passing focused tests and
-install evidence, and TEA clean-source reproducibility remains unverified. The
-Git guardrails work is supporting infrastructure, not completion of that
-objective. The tracked file
-`agent/extensions/bmad-manager/domain/module-source.ts` now pins the TEA
+**Implementation state:** partial evidence, not acceptance-complete. What is evidenced: the tracked file
+`agent/extensions/bmad-manager/domain/module-source.ts` pins the TEA
 source selector (`bmad-code-org/bmad-method-test-architecture-enterprise`) to
 the exact tag `v4.10.3` and commit
 `c54253c304c812c7e6ac8a313378a526b019c73d`, and manager staging consumes that
@@ -43,13 +39,16 @@ the exact tag `v4.10.3` and commit
 `skillPath` `skills/bmad-tea/SKILL.md`, tracked hash) remains
 gitignored/untracked working-tree state and is **not** the source of truth.
 Whether a clean fresh install from the tracked pin produces the locked
-TEA entries remains unverified. OMP discovery/selection/rules focused test
-execution is no longer blocked: QA's final focused suite passed 58/0 across
+TEA entries remains unverified. OMP discovery/selection/rules focused test execution is no longer blocked: QA's final focused suite passed 58/0 across
 seven test files after switching to direct pinned OMP 19.8.6 source imports
-and a deterministic `getAgentDir`/`setAgentDir` setup. The local
+and a deterministic `getAgentDir`/`setAgentDir` setup. These focused tests
+and the install evidence below are partial implementation/test evidence
+only: no wrapper implementation completion is claimed, the approved
+all-seven acceptance scope and Bead .9 remain open, and TEA clean-source
+reproducibility remains unverified. The Git guardrails work is supporting
+infrastructure, not completion of the harness objective. The local
 `omp-profile install --config-merge` only updated the profile package itself
-and reports status healthy/up to date at 4.5.0. The approved all-seven
-acceptance scope and Bead .9 remain open. The approved design, its risks, and the resolved decisions are
+and reports status healthy/up to date at 4.5.0. The approved design, its risks, and the resolved decisions are
 recorded in
 [`docs/research/omp-bmad-agent-harness-design-20261221.md`](research/omp-bmad-agent-harness-design-20261221.md).
 
