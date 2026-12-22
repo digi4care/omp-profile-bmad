@@ -145,8 +145,11 @@ test("personaSkillPath joins agentDir/skills/skill/SKILL.md", () => {
 
 test("whitespace-padded BMAD wrapper names are treated as the corresponding wrapper", () => {
   for (const wrapper of wrappers) {
-    expect(isBmadTaskWrapperName(`  ${wrapper}  `)).toBe(true)
+    expect(isBmadTaskWrapperName(`  ${wrapper}  `)).toBe(false)
+    expect(isBmadTaskWrapperName(wrapper)).toBe(true)
   }
+  const paddedRefs = getBmadTaskAgentRefs({ agent: "  bmad-qa  " })
+  expect(paddedRefs).toEqual([{ agent: "bmad-qa", skill: "bmad-tea" }])
 })
 
 test("evaluateBmadTaskAgentGuard blocks padded wrapper with missing persona skill", async () => {

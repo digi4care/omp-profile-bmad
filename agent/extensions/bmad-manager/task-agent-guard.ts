@@ -38,7 +38,7 @@ function asNonEmptyString(value: unknown): string | undefined {
 }
 
 export function isBmadTaskWrapperName(value: unknown): value is BmadTaskWrapperName {
-  return typeof value === "string" && Object.hasOwn(BMAD_TASK_WRAPPER_SKILLS, value.trim())
+  return typeof value === "string" && Object.hasOwn(BMAD_TASK_WRAPPER_SKILLS, value)
 }
 
 export function personaSkillPath(agentDir: string, skill: string): string {
