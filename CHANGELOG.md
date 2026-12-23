@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.6.1] - 2026-12-23
+
+### Changed
+
+- Require a completed PR diff review before merge, report findings or a no-findings result, resolve review findings, and verify checks before authorized merge.
+
 ## [4.6.0] - 2026-12-23
 
 ### Changed
