@@ -1,8 +1,9 @@
 # Project context: BMAD profile
 
-**Read this before changing the profile's BMAD integration.** Status: 2026-12-21.
-This file records package scope, repository boundaries, verification, and known
-limits. The bmad-ui application is maintained separately.
+**Read this before changing the profile's BMAD integration.** Harness evidence
+is dated 2026-12-21; the profile package is now 4.6.0 (2026-12-23). This file
+records package scope, repository boundaries, verification, and known limits.
+The bmad-ui application is maintained separately.
 
 ## Current intent
 
@@ -45,11 +46,13 @@ and a deterministic `getAgentDir`/`setAgentDir` setup. These focused tests
 and the install evidence below are partial implementation/test evidence
 only: no wrapper implementation completion is claimed, the approved
 all-seven acceptance scope and Bead .9 remain open, and TEA clean-source
-reproducibility remains unverified. The Git guardrails work is supporting
-infrastructure, not completion of the harness objective. The local
-`omp-profile install --config-merge` only updated the profile package itself
-and reports status healthy/up to date at 4.5.0. The approved design, its risks, and the resolved decisions are
-recorded in
+reproducibility remains unverified. The earlier GitHub PR runtime guard was
+supporting infrastructure, not completion of the harness objective; it was
+removed in profile 4.6.0. Git lifecycle expectations are now natural-language
+rules in `agent/RULES.md`, not technical PR-operation enforcement. The local
+`omp-profile install --config-merge` status recorded below reflects the 4.5.0
+package state at the time, not the current package version. The approved design,
+its risks, and the resolved decisions are recorded in
 [`docs/research/omp-bmad-agent-harness-design-20261221.md`](research/omp-bmad-agent-harness-design-20261221.md).
 
 ## Repository boundaries

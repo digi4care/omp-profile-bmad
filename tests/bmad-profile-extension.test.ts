@@ -12,6 +12,7 @@ test("registers only the BMAD runtime-module command", () => {
     registerCommand(name: string, command: unknown) {
       commands.set(name, command)
     },
+    on() {},
   }
 
   bmadExtension(pi as never)

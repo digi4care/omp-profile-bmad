@@ -1,7 +1,14 @@
 # Onderzoek: Git- en GitHub-lifecycle voor het OMP BMAD-profile
 
 > Datum: 2026-12-17  
-> Status: read-only onderzoek en advies; geen profielregels gewijzigd.
+> Status: historisch, read-only onderzoek en advies; geen profielregels gewijzigd.
+>
+> **Vervangen (2026-12-23):** de branch-/worktree-aanbevelingen in dit rapport zijn
+> niet het huidige beleid. Volg `agent/RULES.md`: één dedicated featurebranch per
+> taak, taakgerelateerde extensie-output hoort in selectieve lokale commits, en
+> het profiel heeft geen GitHub-PR-runtimeguard. Dit rapport is alleen gedateerde
+> achtergrond en bewijs; gebruik de voorgestelde richtlijn niet boven de huidige
+> profielregels.
 
 ## Vraag en scope
 
@@ -9,7 +16,7 @@ Hoe kan dit OMP-profile een duidelijke, voorspelbare Git- en GitHub-lifecycle vo
 
 ## Samenvatting
 
-De profielinstructies maken BMAD leidend voor scope en acceptatie, maar beschrijven Git-operaties niet end-to-end. De expliciete verwijzing naar de `github-workflow`-skill is niet uitvoerbaar in de onderzochte OMP-installatie: die skill is niet beschikbaar. Daardoor ontbreken eenduidige regels voor lokale commits, branches, worktrees, remote publicatie, reviews, merges en cleanup.
+De profielinstructies maakten BMAD leidend voor scope en acceptatie, maar beschreven Git-operaties niet end-to-end. Daardoor ontbraken eenduidige regels voor lokale commits, branches, worktrees, remote publicatie, reviews, merges en cleanup.
 
 Aanbevolen uitgangspunt: preflight en wijzigingen beschermen; branch en worktree als aparte beslissingen behandelen; na afgerond en geverifieerd codewerk standaard lokaal committen, tenzij expliciet uitgesloten of projectbeleid anders bepaalt; en push, PR, reviewreacties en merge als afzonderlijke remote handelingen alleen na expliciete toestemming uitvoeren. Een implementatieverzoek betekent niet automatisch een nieuwe branch of worktree. “Niet pushen/mergen” betekent niet “niet lokaal committen”.
 
@@ -18,7 +25,7 @@ Aanbevolen uitgangspunt: preflight en wijzigingen beschermen; branch en worktree
 ### Profiel
 
 - Er is geen `agent/AGENTS.md` in deze profielpayload. De hoofdregels staan in `agent/RULES.md`.
-- `agent/RULES.md` maakt BMAD leidend voor substantiële taken, scope, projectartefacten en acceptatie. Voor geautoriseerd codewerk in GitHub-projecten schrijft het de `github-workflow`-skill voor, maar die is niet geïnstalleerd/beschikbaar in de onderzochte OMP-installatie.
+- De onderzochte versie van `agent/RULES.md` maakte BMAD leidend voor substantiële taken, scope, projectartefacten en acceptatie, maar liet Git-afhandeling afhangen van een niet-beschikbare externe workflow. De huidige Git-afspraken staan rechtstreeks in `agent/RULES.md`.
 - `agent/config.yml` activeert de `bmad-manager`-extensie en Advisor. `agent/WATCHDOG.md` definieert die Advisor als onafhankelijke, read-only reviewer; `agent/WATCHDOG.yml` laat hem elke beurt meekijken. Deze bestanden definiëren geen Git-workflow.
 - `agent/commands/bmad:status.md` is read-only statusrapportage van BMAD-werk aan de hand van projectartefacten en de ingestelde tracker. `agent/commands/bmad:resume.md` hervat alleen één ondubbelzinnig actief item waarvan de volgende stap al is geautoriseerd.
 - `agent/extensions/bmad-manager/domain/module-source.ts` richt de BMAD core-modulebron op `bmad-code-org/BMAD-METHOD`. `agent/extensions/bmad-manager/infrastructure/official-bmad-installer.ts` gebruikt de officiële `bmad-method`-installer. `agent/extensions/bmad-manager/commands/bmad.ts` geeft aan dat stabiele tags bij uitvoering worden opgelost. De concrete BMAD-versie in een doelprofiel blijkt dus niet uit deze pakketbestanden alleen.
