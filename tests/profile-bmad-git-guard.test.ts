@@ -437,7 +437,7 @@ test("blocks pr_push on a clean topic branch when the remote head ref target can
   }
 })
 
-test("prompts for dirty repository paths and proceeds only after proceed plus exact-target confirmation", async () => {
+test("blocks dirty pr_create before executor even when Steward chooses proceed", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
   let dispose = () => {}
   try {
@@ -458,23 +458,76 @@ test("prompts for dirty repository paths and proceeds only after proceed plus ex
     dispose = harness.dispose
     const input = { op: "pr_create", head: TOPIC_BRANCH, base: "main", title: "Dirty tree PR" }
 
-    await expect(harness.wrapped.execute("call-dirty-proceed", input)).resolves.toEqual({
-      content: [{ type: "text", text: "ok" }],
-    })
-    expect(harness.executed).toEqual([{ toolCallId: "call-dirty-proceed", params: input }])
-    expect(dialogs).toHaveLength(2)
-    const [selectDialog, confirmDialog] = dialogs
-    expect(selectDialog.kind).toBe("select")
-    expect(selectDialog.title).toBe("BMAD Steward: repository has uncommitted changes")
-    expect(selectDialog.options?.map(option => option.label)).toEqual(["proceed", "isolate", "stop"])
-    expect(selectDialog.options?.[0].description).toContain("2 changed or untracked path(s)")
-    expect(selectDialog.options?.[0].description).toContain("tracked.txt")
-    expect(selectDialog.options?.[0].description).toContain("notes.txt")
-    expect(confirmDialog).toEqual({
-      kind: "confirm",
-      title: "BMAD Steward: authorize remote PR operation",
-      message: "Create a pull request in github.com/acme/widgets; from feature-widget into main; title: Dirty tree PR.",
-    })
+    await expect(harness.wrapped.execute("call-dirty-block-create", input)).rejects.toThrow(
+      /Blocked pr_create: repository worktree is dirty/,
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(0)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("blocks dirty pr_push before executor even when Steward chooses proceed", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
+    await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
+    const { ui, dialogs } = createScriptedUI({ select: ["proceed"], confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = { op: "pr_push" }
+
+    await expect(harness.wrapped.execute("call-dirty-block-push", input)).rejects.toThrow(
+      /Blocked pr_push: repository worktree is dirty/,
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(0)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("caps dirty path inventory at five plus overflow and preserves unrelated/unknown paths in the block reason", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
+    runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
+    for (let i = 1; i <= 7; i++) {
+      await Bun.write(path.join(workspace, `scratch-${i}.txt`), `scratch ${i}\n`)
+    }
+    const { ui, dialogs } = createScriptedUI({ select: ["proceed"], confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = { op: "pr_push" }
+
+    let thrown: unknown
+    try {
+      await harness.wrapped.execute("call-dirty-capped", input)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(Error)
+    const message = (thrown as Error).message
+    expect(message).toMatch(/Blocked pr_push: repository worktree is dirty/)
+    expect(message).toMatch(/7 changed\/untracked path\(s\)/)
+    for (let i = 1; i <= 5; i++) {
+      expect(message).toContain(`scratch-${i}.txt`)
+    }
+    expect(message).not.toContain("scratch-6.txt")
+    expect(message).not.toContain("scratch-7.txt")
+    expect(message.toLowerCase()).toContain("preserve")
+    expect(message.toLowerCase()).toContain("unrelated")
+    expect(message.toLowerCase()).toContain("unknown")
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(0)
   } finally {
     dispose()
     await rm(root, { recursive: true, force: true })
@@ -505,7 +558,7 @@ test("blocks a dirty repository pr_update when Steward selects unavailable isola
   }
 })
 
-test("blocks a dirty repository pr_push when Steward selects stop or dismisses the dialog", async () => {
+test("blocks a dirty repository pr_push unconditionally before Steward", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
   let dispose = () => {}
   try {
@@ -513,20 +566,101 @@ test("blocks a dirty repository pr_push when Steward selects stop or dismisses t
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.pushRemote`, "origin"])
     runGit(workspace, ["config", `branch.${TOPIC_BRANCH}.ompPrHeadRef`, "feature-widget-remote"])
     await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
-    const { ui, dialogs } = createScriptedUI({ select: ["stop", undefined], confirm: [true, true] })
+    const { ui, dialogs } = createScriptedUI({})
     const harness = await createGuardHarness({ root, workspace, ui })
     dispose = harness.dispose
     const input = { op: "pr_push" }
 
-    await expect(harness.wrapped.execute("call-dirty-stop", input)).rejects.toThrow(
-      "Steward stopped the PR operation.",
+    await expect(harness.wrapped.execute("call-dirty-pr-push", input)).rejects.toThrow(
+      "Blocked pr_push: repository worktree is dirty",
     )
-    await expect(harness.wrapped.execute("call-dirty-dismiss", input)).rejects.toThrow(
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(0)
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("allows a dirty repository pr_update when Steward proceeds and exact confirmation is accepted", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
+    const { ui, dialogs } = createScriptedUI({ select: ["proceed"], confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = {
+      op: "pr_update",
+      pr: "https://github.com/acme/widgets/pull/42",
+      title: "Updated widget title",
+      draft: true,
+    }
+
+    await expect(harness.wrapped.execute("call-dirty-pr-update-proceed", input)).resolves.toEqual({
+      content: [{ type: "text", text: "ok" }],
+    })
+    expect(harness.executed).toEqual([{ toolCallId: "call-dirty-pr-update-proceed", params: input }])
+    expect(dialogs).toHaveLength(2)
+    expect(dialogs[0].kind).toBe("select")
+    expect(dialogs[1].kind).toBe("confirm")
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("blocks a dirty repository pr_update when Steward selects stop", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
+    const { ui, dialogs } = createScriptedUI({ select: ["stop"], confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = {
+      op: "pr_update",
+      pr: "https://github.com/acme/widgets/pull/42",
+      title: "Updated widget title",
+      draft: true,
+    }
+
+    await expect(harness.wrapped.execute("call-dirty-pr-update-stop", input)).rejects.toThrow(
       "Steward stopped the PR operation.",
     )
     expect(harness.executed).toHaveLength(0)
-    expect(dialogs).toHaveLength(2)
-    expect(dialogs.every(dialog => dialog.kind === "select")).toBe(true)
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0].kind).toBe("select")
+  } finally {
+    dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("blocks a dirty repository pr_update when the Steward dialog is dismissed", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bmad-git-guard-"))
+  let dispose = () => {}
+  try {
+    const workspace = await setupTopicRepository(root)
+    await Bun.write(path.join(workspace, "notes.txt"), "scratch\n")
+    const { ui, dialogs } = createScriptedUI({ select: [undefined], confirm: [true] })
+    const harness = await createGuardHarness({ root, workspace, ui })
+    dispose = harness.dispose
+    const input = {
+      op: "pr_update",
+      pr: "https://github.com/acme/widgets/pull/42",
+      title: "Updated widget title",
+      draft: true,
+    }
+
+    await expect(harness.wrapped.execute("call-dirty-pr-update-dismiss", input)).rejects.toThrow(
+      "Steward stopped the PR operation.",
+    )
+    expect(harness.executed).toHaveLength(0)
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0].kind).toBe("select")
   } finally {
     dispose()
     await rm(root, { recursive: true, force: true })

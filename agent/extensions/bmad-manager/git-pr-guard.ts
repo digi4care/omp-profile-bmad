@@ -235,6 +235,18 @@ export function registerGitHubPrGuard(pi: ExtensionAPI): void {
       return { block: true, reason: `Blocked ${op}: ${state.reason}` }
     }
 
+    if (state.kind === "dirty" && (op === "pr_create" || op === "pr_push")) {
+      const sanitized = state.paths.map(safeText).filter(Boolean)
+      const shown = sanitized.slice(0, 5)
+      const remaining = Math.max(0, state.paths.length - shown.length)
+      const inventory = shown.length > 0 ? shown.join(", ") : "(path names unavailable)"
+      const overflow = remaining > 0 ? `, ... (${remaining} more)` : ""
+      return {
+        block: true,
+        reason: `Blocked ${op}: repository worktree is dirty (${state.paths.length} changed/untracked path(s): ${inventory}${overflow}). Attribute each path and route it: identify exact task-owned paths separately from unrelated or unknown paths, and get explicit user authorization before any selective commit of task-owned paths only. Do not stage, commit, reset, clean, restore, or discard unrelated or unknown paths; preserve unrelated or unknown paths untouched. Retry only when the worktree is clean.`,
+      }
+    }
+
     if (!ctx.hasUI) {
       return { block: true, reason: `Blocked ${op}: an interactive Steward confirmation is unavailable.` }
     }
