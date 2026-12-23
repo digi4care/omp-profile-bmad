@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.6.0] - 2026-12-23
+
+### Changed
+
+- Require a dedicated feature branch per task and make baseline-based attribution
+  include task-related extension/tool output in selective local commits.
+- Remove the structured GitHub PR runtime guard and its dedicated test suite; keep
+  Git lifecycle guidance in the profile rules without intercepting PR tool calls.
+
 ## [4.5.0] - 2026-12-21
 
 ### Added
@@ -45,8 +54,8 @@
 
 - Add a canonical Git preflight, read-only Git Steward (`proceed`/`isolate`/`stop`),
   and closeout contract for primary and delegated file-writing workers, and bind
-  authorized BMAD code work to `github-workflow` without bypassing BMAD scope or
-  approval gates.
+  authorized BMAD code work to the repository Git lifecycle without bypassing
+  BMAD scope or approval gates.
 - Add a sequential single-writer policy: authorized task/feature branches (never
   the default branch), one reused worktree and one active task/PR per feature,
   and version-pinned OMP 19.8.6 opt-in task-isolation semantics.
@@ -71,10 +80,10 @@
 
 ### Changed
 
-- Route authorized BMAD code changes through `github-workflow` for repository
-  and Git lifecycle handling, including work started through a BMAD helper
-  command or skill, while preserving BMAD scope, workflow steps, approval
-  gates, and external-contribution boundaries.
+- Route authorized BMAD code changes through the repository Git lifecycle,
+  including work started through a BMAD helper command or skill, while
+  preserving BMAD scope, workflow steps, approval gates, and
+  external-contribution boundaries.
 
 ## [4.1.2] - 2026-12-11
 
