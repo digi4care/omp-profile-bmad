@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.6.2] - 2026-12-23
+
+### Changed
+
+- Require an explicitly selected task/story/epic branch and a clean merge worktree; preserve unrelated changes by isolating the merge.
+
 ## [4.6.1] - 2026-12-23
 
 ### Changed
