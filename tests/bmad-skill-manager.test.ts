@@ -159,6 +159,8 @@ test("announces module work before waiting on the installer", async () => {
   finishInstall({ installed: ["creative"], updated: [] })
   await pending
   expect(messages[1]?.message).toContain("installed in the active OMP profile")
+  expect(messages[1]?.message).toContain("_bmad/")
+  expect(messages[1]?.message).toContain("bmad setup")
 })
 
 test("accepts arbitrary GitHub module paths and installs modules independently", async () => {
@@ -206,12 +208,13 @@ test("shares installer dependencies and removes only skills no remaining module 
 test("updates a selected module to its latest stable tag without changing other modules", async () => {
   const agentDir = await makeAgentDir()
   let latest = "v1.0.0"
-  const { invoke } = await commandFor(agentDir, fakeDependencies(() => latest))
+  const { invoke, messages } = await commandFor(agentDir, fakeDependencies(() => latest))
 
   await invoke("install method")
   await invoke("install creative")
   latest = "v2.0.0"
   await invoke("update method")
+  expect(messages.some(message => message.message.includes("updated in the active OMP profile") && message.message.includes("_bmad/") && message.message.includes("bmad setup"))).toBe(true)
 
   const manifest = JSON.parse(await readFile(path.join(agentDir, ".bmad-skills-manifest.json"), "utf8"))
   expect(manifest.modules["bmad-code-org/bmad-method/skills/method"].tag).toBe("v2.0.0")
@@ -374,6 +377,9 @@ test("explains the BMAD module manager behavior", async () => {
   expect(message).toContain("native BMAD-aware OMP Advisor")
   expect(message).toContain("/advisor status")
   expect(message).toContain("remove")
+  expect(message).toContain("_bmad/")
+  expect(message).toContain("bmad setup")
+  expect(message).toContain("per-project")
 })
 test("lists current BMAD modules without imposing a selector allowlist", async () => {
   const agentDir = await makeAgentDir()

@@ -64,6 +64,11 @@ This package manages neither BMAD scaffolds nor bmad-ui. The bmad-ui project has
 its own repository and installation workflow. BMAD project setup and `_bmad/`
 state remain per project.
 
+`/omp:bmad install` and `/omp:bmad update` refresh profile skills only; they
+do not refresh `_bmad/` scripts inside individual projects. After a profile
+update, existing projects can therefore report `_bmad/` scripts as stale or
+out of date until you run `bmad setup` in that project via the `bmad` skill.
+
 ## Installation
 
 Requires the `omp-profile` CLI (see the
