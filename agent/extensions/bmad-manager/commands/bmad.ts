@@ -25,6 +25,7 @@ const HELP_TEXT = [
   "Install/update run the official bmad-method installer in temporary staging, validate its output, then promote skills into this profile.",
   "Install/update send a start notification before tag resolution and staging; success or errors follow when finished.",
   "Restart OMP after install/update/remove. This command manages profile modules only; when BMAD Core Tools are installed, the BMad advisor routes normal project work in chat. It does not start project workflows, run project-local `bmad setup`, or manage scaffolds or bmad-ui.",
+  "Install/update changes profile skills only. Project `_bmad/` scripts remain per-project and can be reported stale or out of date until refreshed; run `bmad setup` (via the `bmad` skill) in each affected project to refresh them.",
   "The official installer preserves unmanaged profile content.",
   "The native BMAD-aware OMP Advisor reviews main-session turns in this profile. /advisor status shows its state and usage; /advisor off disables it for this session. Neither command is needed to start BMAD project work in chat.",
   "Install/update require Node.js 22+, Git, npm/npx, and network access. Run /omp:bmad from the main session.",
@@ -238,7 +239,7 @@ export function registerBmadCommand(
           return
         }
         context.ui.notify(
-          `BMAD modules ${action === "update" ? "updated" : "installed"} in the active OMP profile: ${selected.join(", ")}. Restart OMP to load skill changes.`,
+          `BMAD modules ${action === "update" ? "updated" : "installed"} in the active OMP profile: ${selected.join(", ")}. Restart OMP to load skill changes. Project _bmad/ scripts are per-project; run bmad setup in each project that reports stale or out-of-date scripts.`,
           "info",
         )
 
