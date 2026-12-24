@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.6.3] - 2026-12-24
+
+### Fixed
+
+- Explain in `/omp:bmad` help and install/update success notices that project `_bmad/` scripts are per-project and refreshed via `bmad setup`, so profile module updates no longer leave users with unexplained stale-script warnings; document this distinction in the README.
+
 ## [4.6.2] - 2026-12-23
 
 ### Changed
